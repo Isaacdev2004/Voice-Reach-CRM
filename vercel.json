@@ -13,7 +13,8 @@
       "feat/premium-assistant-workspace": false,
       "feat/notes-writing-studio": false,
       "fix/workspace-contact-allowance": false,
-      "fix/campaign-draft-reliability": false
+      "fix/campaign-draft-reliability": false,
+      "fix/owner-sms-consent": false
     }
   },
   "crons": [

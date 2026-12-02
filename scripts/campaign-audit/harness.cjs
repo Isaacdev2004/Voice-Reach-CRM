@@ -189,6 +189,7 @@ function fixture() {
     },
   };
   const stubs = {
+    "server-only": {},
     "@clerk/nextjs/server": {
       auth: async () => ({ userId: actor }),
       clerkClient: async () => ({ users: { getUser: async requested => {

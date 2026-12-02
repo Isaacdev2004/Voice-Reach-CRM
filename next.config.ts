@@ -1,6 +1,22 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: "/sms-consent/kikrealty/:path*",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value:
+              "default-src 'self'; script-src 'self' 'unsafe-inline' https://clerk.myari.io https://*.clerk.accounts.dev; connect-src 'self' https://clerk.myari.io https://*.clerk.accounts.dev; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; frame-src https://clerk.myari.io https://*.clerk.accounts.dev; form-action 'self'; base-uri 'self'; frame-ancestors 'none'",
+          },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+    ];
+  },
   outputFileTracingIncludes: {
     "/api/campaign-materials/*": ["./private/campaign-materials/*.pdf"],
     "/api/marketing/playbook": [
