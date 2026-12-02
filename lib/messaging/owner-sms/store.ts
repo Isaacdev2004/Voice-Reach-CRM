@@ -1,5 +1,7 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import type { ConsentSubmission, ConsentReview } from "./types";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { normalizeE164 } from "@/lib/communications/inbound";
@@ -114,7 +116,7 @@ export async function ownerSmsConsentIssue(
   if (!phone) return "Sender-specific SMS consent could not be verified.";
   const submitted = await db
     .from("audit_logs")
-    .select("id,metadata")
+    .select("id,metadata,created_at")
     .eq("owner_id", owner)
     .eq("action", SUBMITTED)
     .contains("metadata", { phone, program: OWNER_SMS.slug })
@@ -131,6 +133,34 @@ export async function ownerSmsConsentIssue(
     row.metadata?.sender !== OWNER_SMS.legalName
   )
     return "Reviewed sender-specific marketing SMS consent is required. Existing CRM consent alone is insufficient.";
+  // Revocation is monotonic for this receipt; a later stale approval cannot undo it.
+  const terminal = await db
+    .from("audit_logs")
+    .select("id")
+    .eq("owner_id", owner)
+    .eq("action", REVIEWED)
+    .eq("entity_id", row.id)
+    .in("metadata->>decision", ["reject", "revoke"])
+    .limit(1);
+  const withdrawn = await db
+    .from("audit_logs")
+    .select("id")
+    .eq("owner_id", owner)
+    .eq("action", REVIEWED)
+    .contains("metadata", {
+      phone,
+      program: OWNER_SMS.slug,
+      decision: "revoke",
+    })
+    .gte("created_at", row.created_at)
+    .limit(1);
+  if (
+    terminal.error ||
+    withdrawn.error ||
+    terminal.data?.length ||
+    withdrawn.data?.length
+  )
+    return "SMS consent was rejected or withdrawn. New affirmative consent and evidence review are required.";
   const reviewed = await db
     .from("audit_logs")
     .select("metadata")
@@ -144,6 +174,7 @@ export async function ownerSmsConsentIssue(
   if (
     reviewed.error ||
     proof?.verified !== true ||
+    proof?.scopes?.marketing !== true ||
     proof?.digest !== row.metadata.digest ||
     proof?.phone !== phone
   )
@@ -157,35 +188,276 @@ export async function reviewSubmission(
     verified: boolean;
     method: string;
     reference: string;
+    decision?: "approve" | "reject" | "revoke";
+    scopes?: { service: boolean; marketing: boolean };
+    operationId?: string;
   },
 ) {
   if (actor !== OWNER_SMS_OWNER_ID) throw Error("forbidden");
   assertStorageEnvironment();
   const result = await db
     .from("audit_logs")
-    .select("metadata")
+    .select("metadata,created_at")
     .eq("owner_id", actor)
     .eq("action", SUBMITTED)
     .eq("id", body.receiptId)
     .maybeSingle();
   if (result.error) throw Error("storage_unavailable");
   if (!result.data) throw Error("not_found");
+  const decision = body.decision ?? (body.verified ? "approve" : "reject");
+  const scopes =
+    decision === "approve"
+      ? (body.scopes ?? {
+          service: result.data.metadata.service === true,
+          marketing: result.data.metadata.marketing === true,
+        })
+      : { service: false, marketing: false };
+  if (decision === "approve") {
+    if (
+      !body.verified ||
+      body.method === "not_verified" ||
+      (!scopes.service && !scopes.marketing) ||
+      (scopes.service && !result.data.metadata.service) ||
+      (scopes.marketing && !result.data.metadata.marketing)
+    )
+      throw Error("invalid_scope");
+    const latest = await db
+      .from("audit_logs")
+      .select("id")
+      .eq("owner_id", actor)
+      .eq("action", SUBMITTED)
+      .contains("metadata", {
+        phone: result.data.metadata.phone,
+        program: OWNER_SMS.slug,
+      })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const terminal = await db
+      .from("audit_logs")
+      .select("id")
+      .eq("owner_id", actor)
+      .eq("action", REVIEWED)
+      .eq("entity_id", body.receiptId)
+      .in("metadata->>decision", ["reject", "revoke"])
+      .limit(1);
+    const withdrawn = await db
+      .from("audit_logs")
+      .select("id")
+      .eq("owner_id", actor)
+      .eq("action", REVIEWED)
+      .contains("metadata", {
+        phone: result.data.metadata.phone,
+        program: OWNER_SMS.slug,
+        decision: "revoke",
+      })
+      .gte("created_at", result.data.created_at)
+      .limit(1);
+    if (latest.error || terminal.error || withdrawn.error)
+      throw Error("storage_unavailable");
+    if (
+      latest.data?.id !== body.receiptId ||
+      terminal.data?.length ||
+      withdrawn.data?.length
+    )
+      throw Error("new_submission_required");
+  } else if (body.verified) throw Error("invalid_scope");
+  const metadata = {
+    actor,
+    verified: decision === "approve",
+    decision,
+    method: body.method,
+    reference: body.reference,
+    scopes,
+    digest: result.data.metadata.digest,
+    phone: result.data.metadata.phone,
+    program: OWNER_SMS.slug,
+    sendingAuthorized: false,
+  };
+  const operationId = body.operationId ?? randomUUID();
   const written = await db.from("audit_logs").insert({
+    id: operationId,
     owner_id: actor,
     action: REVIEWED,
     entity_type: "owner_sms_consent",
     entity_id: body.receiptId,
-    metadata: {
-      actor,
-      verified: body.verified,
-      method: body.method,
-      reference: body.reference,
-      digest: result.data.metadata.digest,
-      phone: result.data.metadata.phone,
-      program: OWNER_SMS.slug,
-      sendingAuthorized: false,
-    },
+    metadata,
   });
-  if (written.error) throw Error("storage_unavailable");
+  if (written.error?.code === "23505") {
+    const prior = await db
+      .from("audit_logs")
+      .select("metadata,entity_id")
+      .eq("owner_id", actor)
+      .eq("action", REVIEWED)
+      .eq("id", operationId)
+      .maybeSingle();
+    if (
+      prior.error ||
+      prior.data?.entity_id !== body.receiptId ||
+      !isDeepStrictEqual(prior.data?.metadata, metadata)
+    )
+      throw Error("request_conflict");
+  } else if (written.error) throw Error("storage_unavailable");
   return { saved: true, sendingAuthorized: false };
+}
+
+function historyRecord(row: {
+  id: string;
+  created_at: string;
+  metadata: Record<string, unknown>;
+}): ConsentReview {
+  const m = row.metadata;
+  const scopes = m.scopes as
+    | { service?: boolean; marketing?: boolean }
+    | undefined;
+  return {
+    id: row.id,
+    createdAt: row.created_at,
+    decision: (m.decision ??
+      (m.verified ? "approve" : "reject")) as ConsentReview["decision"],
+    verified: m.verified === true,
+    method: String(m.method ?? ""),
+    reference: String(m.reference ?? ""),
+    scopes: {
+      service: scopes?.service === true,
+      marketing: scopes?.marketing === true,
+    },
+  };
+}
+export async function listOwnerSmsSubmissions(actor: string, page: number) {
+  if (actor !== OWNER_SMS_OWNER_ID) throw Error("forbidden");
+  assertStorageEnvironment();
+  const r = await db
+    .from("audit_logs")
+    .select("id,metadata,created_at")
+    .eq("owner_id", actor)
+    .eq("action", SUBMITTED)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(page * 25, page * 25 + 24);
+  if (r.error) throw Error("storage_unavailable");
+  const rows = r.data ?? [];
+  if (!rows.length) return { submissions: [], page, hasNext: false };
+  const reviews = await db
+    .from("audit_logs")
+    .select("id,metadata,created_at,entity_id")
+    .eq("owner_id", actor)
+    .eq("action", REVIEWED)
+    .in(
+      "entity_id",
+      rows.map((x) => x.id),
+    )
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(501);
+  if (reviews.error) throw Error("storage_unavailable");
+  const overflow = (reviews.data?.length ?? 0) > 500;
+  const submissions: ConsentSubmission[] = await Promise.all(
+    rows.map(async (row) => {
+      const m = row.metadata;
+      const latest = await db
+        .from("audit_logs")
+        .select("id")
+        .eq("owner_id", actor)
+        .eq("action", SUBMITTED)
+        .contains("metadata", { phone: m.phone, program: OWNER_SMS.slug })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const withdrawn = await db
+        .from("audit_logs")
+        .select("id")
+        .eq("owner_id", actor)
+        .eq("action", REVIEWED)
+        .contains("metadata", {
+          phone: m.phone,
+          program: OWNER_SMS.slug,
+          decision: "revoke",
+        })
+        .gte("created_at", row.created_at)
+        .limit(1);
+      if (latest.error || withdrawn.error) throw Error("storage_unavailable");
+      const history = (reviews.data ?? [])
+        .filter((x) => x.entity_id === row.id)
+        .map(historyRecord);
+      const current = history[0];
+      const selected = {
+        service: m.service === true,
+        marketing: m.marketing === true,
+      };
+      let status: ConsentSubmission["status"] = overflow
+        ? "unavailable"
+        : latest.data?.id !== row.id
+          ? "superseded"
+          : withdrawn.data?.length ||
+              history.some((x) => x.decision === "revoke")
+            ? "revoked"
+            : history.some((x) => x.decision === "reject")
+              ? "rejected"
+              : !selected.service && !selected.marketing
+                ? "declined"
+                : current?.verified
+                  ? "approved"
+                  : "pending";
+      if (overflow) status = "unavailable";
+      return {
+        id: row.id,
+        createdAt: row.created_at,
+        phone: String(m.phone),
+        version: String(m.version),
+        source: String(m.source),
+        selected,
+        disclosures: {
+          service: String(m.disclosures?.service ?? ""),
+          marketing: String(m.disclosures?.marketing ?? ""),
+        },
+        status,
+        reviewedScopes:
+          status === "approved"
+            ? current.scopes
+            : { service: false, marketing: false },
+        history: history.slice(0, 10),
+      };
+    }),
+  );
+  return {
+    submissions,
+    page,
+    hasNext: rows.length === 25,
+    historyLimited: overflow,
+  };
+}
+export async function ownerSmsHistory(
+  actor: string,
+  receiptId: string,
+  page: number,
+) {
+  if (actor !== OWNER_SMS_OWNER_ID) throw Error("forbidden");
+  assertStorageEnvironment();
+  const exists = await db
+    .from("audit_logs")
+    .select("id")
+    .eq("owner_id", actor)
+    .eq("action", SUBMITTED)
+    .eq("id", receiptId)
+    .maybeSingle();
+  if (exists.error) throw Error("storage_unavailable");
+  if (!exists.data) throw Error("not_found");
+  const r = await db
+    .from("audit_logs")
+    .select("id,metadata,created_at")
+    .eq("owner_id", actor)
+    .eq("action", REVIEWED)
+    .eq("entity_id", receiptId)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(page * 25, page * 25 + 24);
+  if (r.error) throw Error("storage_unavailable");
+  return {
+    history: (r.data ?? []).map(historyRecord),
+    page,
+    hasNext: (r.data?.length ?? 0) === 25,
+  };
 }
