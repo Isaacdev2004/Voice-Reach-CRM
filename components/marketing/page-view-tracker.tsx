@@ -10,7 +10,12 @@ export function PageViewTracker() {
   const lastPath = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!pathname || pathname.startsWith("/dashboard")) return;
+    if (
+      !pathname ||
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/sms-consent/kikrealty")
+    )
+      return;
     if (lastPath.current === pathname) return;
     lastPath.current = pathname;
     trackMarketingEvent("page_view", { path: pathname });

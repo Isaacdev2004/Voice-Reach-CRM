@@ -1,3 +1,4 @@
+import { ownerSmsConsentIssue } from "@/lib/messaging/owner-sms/store";
 import { approvedTransportIssues } from "./assistant-message";
 import { sharedReplyHeld } from "@/lib/communications/safety";
 import { normalizeE164 } from "@/lib/communications/inbound";
@@ -23,6 +24,8 @@ export async function authorizeLiveOutbound(
       if (issues.length) return issues;
     }
     if (request.channel === "sms") {
+      const senderConsentIssue = await ownerSmsConsentIssue(request.ownerId, request.to);
+      if (senderConsentIssue) return [senderConsentIssue];
       const phone = normalizeE164(request.to);
       if (!phone) return ["The SMS destination could not be verified."];
       const sender = request.from || process.env.TWILIO_FROM_NUMBER;

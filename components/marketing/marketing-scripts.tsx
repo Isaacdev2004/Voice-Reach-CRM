@@ -1,9 +1,18 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import Script from "next/script";
 
 const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
 const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim();
 
 export function MarketingScripts() {
+  const pathname = usePathname();
+  if (
+    pathname?.startsWith("/sms-consent/kikrealty") ||
+    pathname === "/dashboard/settings/sms-consent"
+  )
+    return null;
   return (
     <>
       {META_PIXEL_ID ? (

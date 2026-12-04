@@ -86,7 +86,7 @@ function fixture() {
         },
         ilike(k,v){filters.push(r=>String(r[k]??'').replace(/\D/g,'').endsWith(String(v).replace(/\D/g,'')));return q;},
         in(k, v) {
-          filters.push((r) => v.includes(r[k]));
+          filters.push((r) => v.includes(k.includes("->>") ? k.split(/->>?/).reduce((value,part)=>value?.[part],r) : r[k]));
           return q;
         },
         lt(k,v){filters.push(r=>r[k]<v);return q;},
@@ -189,6 +189,7 @@ function fixture() {
     },
   };
   const stubs = {
+    "server-only": {},
     "@clerk/nextjs/server": {
       auth: async () => ({ userId: actor }),
       clerkClient: async () => ({ users: { getUser: async requested => {
