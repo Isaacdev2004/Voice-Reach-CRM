@@ -4,6 +4,7 @@ import { GrowthNavigationEntry } from "@/components/growth/access";
 import { ConciergeEntry } from "@/components/concierge/entry";
 
 import { useUpgradePlan } from "@/components/billing/upgrade-plan-provider";
+import { WorkspaceBusinessLogo } from "@/components/branding/workspace-brand-provider";
 import { AriLogo } from "@/components/brand/ari-logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -64,6 +65,7 @@ export function DashboardSidebar({
           </button>
         </div>
 
+        <WorkspaceBusinessLogo />
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
           {dashboardNav.map((item) => {
             const active = isActiveNav(pathname, item.href);

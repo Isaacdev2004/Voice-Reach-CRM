@@ -20,7 +20,9 @@
       "release/isv-current-main": false,
       "feat/goals-commission-tracker": false,
       "fix/growth-ledger-service-grants": false,
-      "feat/growth-guided-experience": false
+      "feat/growth-guided-experience": false,
+      "feat/workspace-branding": false,
+      "feat/customizable-contact-pipeline": false
     }
   },
   "crons": [
