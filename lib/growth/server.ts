@@ -5,6 +5,12 @@ import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { loadSavedSettings } from "@/lib/billing/settings-store";
 async function mayEdit(owner: string) {
+  // Complimentary internal pilots are explicit, server-only and independent of AI/Stripe.
+  const pilotOwners = (process.env.GROWTH_TRACKER_PILOT_OWNER_IDS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (pilotOwners.includes(owner)) return true;
   const settings = await loadSavedSettings(owner);
   return ["active", "trialing"].includes(
     settings?.billing.subscriptionStatus ?? "none",
@@ -162,7 +168,7 @@ export async function saveGrowth(r: Request, owner: string) {
     canEdit = await mayEdit(owner);
   if (!canEdit)
     throw new GrowthFailure(
-      "An eligible active subscription or trial is required to edit. Your existing records remain readable and exportable.",
+      "An eligible active subscription, trial or authorized internal Growth pilot is required to edit. Your existing records remain readable and exportable.",
       403,
     );
   const payload =

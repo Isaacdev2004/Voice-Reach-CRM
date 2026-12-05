@@ -440,8 +440,8 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
           {!data.canEdit && (
             <p className="rounded-xl bg-champagne p-4 text-sm">
               Your records remain readable and exportable. Editing requires a
-              verified eligible subscription or trial; no AI purchase is
-              required.
+              verified eligible subscription, trial or internal Growth pilot; no
+              AI purchase is required.
             </p>
           )}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

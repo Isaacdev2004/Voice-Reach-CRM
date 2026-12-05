@@ -18,6 +18,9 @@ const assert = require("node:assert/strict"),
   await db.exec(
     "create role anon;create role authenticated;create role service_role bypassrls;grant usage on schema public to service_role;create table contacts(id uuid primary key,owner_id text);create table task_transactions(id uuid primary key,owner_id text,contact_id uuid);create table audit_logs(id uuid default gen_random_uuid(),owner_id text,action text,entity_type text,entity_id uuid,metadata jsonb);grant select on contacts,task_transactions to service_role;grant insert on audit_logs to service_role;",
   );
+  await db.exec(
+    "alter default privileges in schema public grant all on tables to anon,authenticated,service_role;",
+  );
   const sql = fs.readFileSync(
     "supabase/migrations/20261205163824_business_growth_tracker.sql",
     "utf8",
@@ -28,6 +31,40 @@ const assert = require("node:assert/strict"),
       .t === null,
   );
   await db.exec(sql);
+  ok(
+    (
+      await q(
+        "select has_table_privilege('service_role','public.business_growth_versions','UPDATE') as overgrant",
+      )
+    )[0].overgrant,
+  );
+  await db.exec(
+    fs.readFileSync(
+      "supabase/migrations/20261205222304_growth_ledger_service_grants.sql",
+      "utf8",
+    ),
+  );
+  ok(
+    !(
+      await q(
+        "select has_table_privilege('service_role','public.business_growth_records','TRUNCATE') as allowed",
+      )
+    )[0].allowed,
+  );
+  ok(
+    !(
+      await q(
+        "select has_table_privilege('service_role','public.business_growth_versions','UPDATE') as allowed",
+      )
+    )[0].allowed,
+  );
+  ok(
+    !(
+      await q(
+        "select has_table_privilege('service_role','public.business_growth_receipts','DELETE') as allowed",
+      )
+    )[0].allowed,
+  );
   const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   await q("insert into contacts values($1,$2),($3,$4)", [
     id(1),

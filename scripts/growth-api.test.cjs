@@ -189,6 +189,31 @@ const assert = require("node:assert/strict"),
       )
     ).status === 404,
   );
+  eligible = false;
+  f.actor(f.owner);
+  process.env.ASSISTANT_V2_OWNER_IDS = f.owner;
+  process.env.GROWTH_TRACKER_PILOT_OWNER_IDS = "";
+  ok((await (await routes.get(get())).json()).canEdit === false);
+  process.env.GROWTH_TRACKER_PILOT_OWNER_IDS = " " + f.owner + ", qa-founder ";
+  ok((await (await routes.get(get())).json()).canEdit === true);
+  ok(
+    (
+      await routes.save(
+        save(
+          { ...base, contactId: null, reference: "Pilot-only goal test" },
+          { id: f.id(300), operationId: f.id(301) },
+        ),
+      )
+    ).status === 200,
+  );
+  f.actor("qa-founder");
+  ok((await (await routes.get(get())).json()).canEdit === true);
+  f.actor("qa-owner-suffix");
+  ok((await (await routes.get(get())).json()).canEdit === false);
+  process.env.GROWTH_TRACKER_PILOT_OWNER_IDS = "";
+  f.actor(f.owner);
+  ok((await (await routes.get(get())).json()).canEdit === false);
+  delete process.env.ASSISTANT_V2_OWNER_IDS;
   ok(
     f.tables.campaign_recipients.length === 0 &&
       f.tables.outbound_messages.length === 0,
