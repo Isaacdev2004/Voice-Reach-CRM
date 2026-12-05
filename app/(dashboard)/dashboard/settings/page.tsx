@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { managedSetupAllowed } from "@/lib/messaging/setup-access";
 import { requireUserId } from "@/lib/auth";
 import { OWNER_SMS_OWNER_ID } from "@/lib/messaging/owner-sms/store";
 import { SettingsWorkspacePage } from "@/components/pages/stitch/SettingsWorkspacePage";
@@ -21,6 +23,7 @@ export default async function SettingsPage() {
           </a>
         </aside>
       )}
+      {managedSetupAllowed(actor) && <div className="px-6 pt-4"><Link href="/dashboard/settings/messaging" className="inline-flex min-h-11 items-center rounded-full border border-outline-variant/30 bg-white px-5 text-sm text-rose-gold-deep">Messaging setup →</Link></div>}
       <SettingsWorkspacePage />
     </Suspense>
   );
