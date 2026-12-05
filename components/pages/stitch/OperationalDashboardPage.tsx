@@ -1,4 +1,5 @@
 "use client";
+import { CONTACT_PIPELINE_HREF } from "@/lib/contacts/pipeline";
 import { DashboardBriefing } from "@/components/crm/dashboard-briefing";
 
 import { useUser } from "@clerk/nextjs";
@@ -187,7 +188,7 @@ function OwnerDashboard() {
                 ? "/dashboard/contacts?segment=all"
                 : kpi.id === "campaigns-sent"
                   ? "/dashboard/analytics?range=all"
-                  : "/dashboard/contacts?segment=active-lead"
+                  : CONTACT_PIPELINE_HREF
             }
             className="dashboard-opportunity-link dashboard-kpi-link"
             title={
@@ -197,7 +198,7 @@ function OwnerDashboard() {
             }
             aria-label={
               kpi.id === "opportunities"
-                ? "Opportunities — view Contacts"
+                ? "Opportunities — open Pipeline"
                 : `${kpi.label} — view ${kpi.id === "campaigns-sent" ? "all-time analytics" : "Contacts"}`
             }
           >
