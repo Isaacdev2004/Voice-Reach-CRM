@@ -12,7 +12,7 @@ Approved saved Brand Kit colors inform existing flyer artwork and existing desig
 
 ## Evidence
 
-69 actual schema/color/API/Settings persistence assertions passed with synthetic auth/billing/DB/signing. 22 actual Brand Kit/provider/API browser assertions passed with synthetic Clerk/session/storage/page-controller boundaries: four palettes, private logo upload/reuse, failed-save retry, invalid HEX rejection, confirmed apply, refresh, reset, account switch, responsive layout and no sends. Default plus three actual implemented palette previews and tablet/mobile screenshots are in screenshots/. Illustrative preview content is labeled and not represented as live subscriber metrics.
+73 actual schema/color/API/Settings persistence/CSP assertions passed with synthetic auth/billing/DB/signing. 22 actual Brand Kit/provider/API browser assertions passed with synthetic Clerk/session/storage/page-controller boundaries: four palettes, private logo upload/reuse, failed-save retry, invalid HEX rejection, confirmed apply, refresh, reset, account switch, responsive layout and no sends. Default plus three actual implemented palette previews and tablet/mobile screenshots are in screenshots/. Illustrative preview content is labeled and not represented as live subscriber metrics.
 
 TypeScript, lint (zero errors; seven existing warnings), security, full unit, regression and credential-stripped Production build were executed on the implementation. Real signed-in hosted trial/paid acceptance remains required before release. No Production settings/data, provider resources or financial records were changed.
 

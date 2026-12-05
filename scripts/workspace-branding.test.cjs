@@ -216,25 +216,45 @@ const assert = require("node:assert/strict"),
   f.actor(null);
   ok((await read()).status === 401);
   f.actor(f.owner);
-  const svg = await f
-    .load("lib/assistant/flyer")
-    .flyerSvg(f.owner, {
-      action: { kind: "flyer", layout: "minimal", includeHeadshot: false },
-      preview: {
-        brand: {
-          ...emptyBrandKit(),
-          ...m.BRAND_PALETTES[2],
-          businessName: "<script>synthetic</script>",
-        },
-        headline: "Synthetic listing",
-        address: "Example address",
-        description: "Example text",
-        partners: [],
+  const svg = await f.load("lib/assistant/flyer").flyerSvg(f.owner, {
+    action: { kind: "flyer", layout: "minimal", includeHeadshot: false },
+    preview: {
+      brand: {
+        ...emptyBrandKit(),
+        ...m.BRAND_PALETTES[2],
+        businessName: "<script>synthetic</script>",
       },
-    });
+      headline: "Synthetic listing",
+      address: "Example address",
+      description: "Example text",
+      partners: [],
+    },
+  });
   ok(svg.includes(m.BRAND_PALETTES[2].secondaryColor));
   ok(svg.includes(m.BRAND_PALETTES[2].primaryColor));
   ok(!svg.includes("<script>"));
+  const previousUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  try {
+    process.env.NEXT_PUBLIC_SUPABASE_URL =
+      "https://jojgdfpmaxvbhobjrsbm.supabase.co";
+    const config = f.load("next.config.ts").default;
+    const headers = await config.headers();
+    const csp = headers
+      .find((x) => x.source === "/dashboard")
+      .headers.find((x) => x.key === "Content-Security-Policy").value;
+    ok(csp.includes("https://jojgdfpmaxvbhobjrsbm.supabase.co"));
+    ok(!csp.includes("*.supabase.co"));
+    ok(!headers.some((x) => x.source === "/"));
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://unsafe.example.test";
+    ok(
+      !(await config.headers())[0].headers[0].value.includes(
+        "unsafe.example.test",
+      ),
+    );
+  } finally {
+    if (previousUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = previousUrl;
+  }
   ok(
     f.tables.outbound_messages.length === 0 &&
       f.tables.campaign_recipients.length === 0,
