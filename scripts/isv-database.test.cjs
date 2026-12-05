@@ -24,12 +24,25 @@ const { PGlite } = require(
   await db.exec(
     "create role anon;create role authenticated;create role service_role bypassrls;grant usage on schema public to service_role;create table contacts(id uuid primary key,owner_id text,phone text,dnc boolean default false,opt_out_requested boolean default false);grant select on contacts to service_role;",
   );
-  await db.exec(
-    fs.readFileSync(
-      path.join(__dirname, "isv/existing-schema-fixture.sql"),
-      "utf8",
-    ),
+  let fixtureSQL = fs.readFileSync(
+    path.join(__dirname, "isv/existing-schema-fixture.sql"),
+    "utf8",
   );
+  if (process.argv.includes("--release-prerequisites")) {
+    await db.exec(
+      fs.readFileSync(
+        path.join(
+          __dirname,
+          "../docs/messaging-isv/release/00_inbound_prerequisites.sql",
+        ),
+        "utf8",
+      ),
+    );
+    fixtureSQL = fixtureSQL
+      .replace(/^create table inbound_communications.*\n/gm, "")
+      .replace(/^create table communication_suppressions.*\n/gm, "");
+  }
+  await db.exec(fixtureSQL);
   const sql = fs.readFileSync(
     path.join(
       __dirname,
@@ -237,19 +250,61 @@ const { PGlite } = require(
     )[0].ok,
   );
   // Normalized numbers associate correctly, but duplicate owned contacts remain unassociated.
-  await q("update contacts set phone='(407) 555-0100' where id=$1",[id(1)]);
-  await q("select isv_receive_sms('A',$1,'SMformatted','format',$2,'hello','reply',null)",[id(5),phone]);
-  ok((await q("select contact_id from isv_inbound_messages where message_sid='SMformatted'"))[0].contact_id===id(1));
-  await db.exec('reset role');await q("insert into contacts(id,owner_id,phone) values($1,'A',$2)",[id(22),phone]);await db.exec('set role service_role');
-  await q("select isv_receive_sms('A',$1,'SMambiguous','ambiguous',$2,'hello','reply',null)",[id(5),phone]);
-  ok((await q("select contact_id from isv_inbound_messages where message_sid='SMambiguous'"))[0].contact_id===null);
+  await q("update contacts set phone='(407) 555-0100' where id=$1", [id(1)]);
+  await q(
+    "select isv_receive_sms('A',$1,'SMformatted','format',$2,'hello','reply',null)",
+    [id(5), phone],
+  );
+  ok(
+    (
+      await q(
+        "select contact_id from isv_inbound_messages where message_sid='SMformatted'",
+      )
+    )[0].contact_id === id(1),
+  );
+  await db.exec("reset role");
+  await q("insert into contacts(id,owner_id,phone) values($1,'A',$2)", [
+    id(22),
+    phone,
+  ]);
+  await db.exec("set role service_role");
+  await q(
+    "select isv_receive_sms('A',$1,'SMambiguous','ambiguous',$2,'hello','reply',null)",
+    [id(5), phone],
+  );
+  ok(
+    (
+      await q(
+        "select contact_id from isv_inbound_messages where message_sid='SMambiguous'",
+      )
+    )[0].contact_id === null,
+  );
   // A signed callback can precede the provider response and CRM reference persistence.
-  ok((await q("select isv_record_delivery('A',$1,'SMearly','delivered','early') as ok",[id(5)]))[0].ok);
-  await q("update isv_sms_dispatches set provider_sid='SMearly' where owner_id='A' and operation_key='first'");
-  await db.exec('reset role');await q("insert into outbound_messages values($1,'A','twilio','SMearly')",[id(21)]);await db.exec('set role service_role');
-  ok((await q("select isv_project_delivery('A',$1) as n",[id(21)]))[0].n===1);
-  ok((await q("select isv_project_delivery('A',$1) as n",[id(21)]))[0].n===0);
-  ok((await q("select isv_project_delivery('B',$1) as n",[id(21)]))[0].n===0);
+  ok(
+    (
+      await q(
+        "select isv_record_delivery('A',$1,'SMearly','delivered','early') as ok",
+        [id(5)],
+      )
+    )[0].ok,
+  );
+  await q(
+    "update isv_sms_dispatches set provider_sid='SMearly' where owner_id='A' and operation_key='first'",
+  );
+  await db.exec("reset role");
+  await q("insert into outbound_messages values($1,'A','twilio','SMearly')", [
+    id(21),
+  ]);
+  await db.exec("set role service_role");
+  ok(
+    (await q("select isv_project_delivery('A',$1) as n", [id(21)]))[0].n === 1,
+  );
+  ok(
+    (await q("select isv_project_delivery('A',$1) as n", [id(21)]))[0].n === 0,
+  );
+  ok(
+    (await q("select isv_project_delivery('B',$1) as n", [id(21)]))[0].n === 0,
+  );
   const submitted = await q(
     "select isv_save_registration('A','Updated Synthetic','https://example.test','brokerage','synthetic authorization','version2') as id",
   );

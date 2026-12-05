@@ -331,6 +331,11 @@ export function ManagedMessagingSetup() {
             complete MyARI’s sender-registration review before sending.
           </label>
           <p className="text-sm text-slate-text">
+            Provider registration, dedicated-number and carrier charges will be
+            quoted for your approval before any paid provisioning. Saving does
+            not authorize charges.
+          </p>
+          <p className="text-sm text-slate-text">
             US setup is supported in this first phase. Do not enter provider
             credentials, tax IDs or Social Security numbers here. Saving this
             questionnaire does not purchase a number, register a paid campaign,
