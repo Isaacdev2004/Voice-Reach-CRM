@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
     return [
       "/sms-consent/kikrealty/:path*",
       "/dashboard/settings/sms-consent",
+      "/dashboard",
+      "/dashboard/goals/:path*",
     ].map((source) => ({
       source,
       headers: [

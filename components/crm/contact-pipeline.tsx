@@ -1,4 +1,5 @@
 "use client";
+import { GrowthContactLink } from "@/components/growth/access";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useContacts, type ApiContact } from "@/lib/hooks/use-contacts";
@@ -294,7 +295,8 @@ function PipelineColumn({
                     {[c.category, c.preferred_area].filter(Boolean).join(" · ")}
                   </p>
                 )}
-                <label className="mt-3 block text-sm">
+                <div className="mt-3"><GrowthContactLink contactId={c.id}/></div>
+                  <label className="mt-3 block text-sm">
                   Stage for {c.first_name} {c.last_name}
                   <select
                     aria-label={`Stage for ${c.first_name} ${c.last_name ?? ""}`.trim()}
