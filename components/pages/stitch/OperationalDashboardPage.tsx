@@ -1,4 +1,5 @@
 "use client";
+import { GrowthDashboardCard } from "@/components/growth/workspace";
 import { CONTACT_PIPELINE_HREF } from "@/lib/contacts/pipeline";
 import { DashboardBriefing } from "@/components/crm/dashboard-briefing";
 
@@ -207,6 +208,7 @@ function OwnerDashboard() {
         ))}
       </div>
 
+      <GrowthDashboardCard />
       <div className="dashboard-active-campaigns">
         <Link href="/dashboard/campaigns?status=active">
           Active Campaigns:{" "}

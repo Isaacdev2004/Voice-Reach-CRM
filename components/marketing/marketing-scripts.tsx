@@ -10,7 +10,7 @@ export function MarketingScripts() {
   const pathname = usePathname();
   if (
     pathname?.startsWith("/sms-consent/kikrealty") ||
-    pathname === "/dashboard/settings/sms-consent"
+    pathname?.startsWith("/dashboard")
   )
     return null;
   return (
