@@ -76,10 +76,36 @@ export function GrowthContactLink({ contactId }: { contactId: string }) {
   const enabled = useGrowthEnabled();
   return enabled ? (
     <a
-      href={`/dashboard/goals?contactId=${contactId}`}
+      href={`/dashboard/goals?contactId=${contactId}&record=1}`}
       className="inline-flex min-h-10 items-center rounded-full border border-outline-variant/30 bg-white px-3 text-sm text-rose-gold-deep"
     >
-      Goals & commissions →
+      Record commission →
+    </a>
+  ) : null;
+}
+
+export function GrowthNavigationEntry({
+  pathname,
+  onClose,
+}: {
+  pathname: string;
+  onClose?: () => void;
+}) {
+  const enabled = useGrowthEnabled();
+  return enabled ? (
+    <a
+      href="/dashboard/goals"
+      onClick={onClose}
+      aria-current={pathname === "/dashboard/goals" ? "page" : undefined}
+      className={
+        "dashboard-nav-item flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2.5 text-[14px] " +
+        (pathname === "/dashboard/goals"
+          ? "dashboard-nav-active font-medium text-ivory"
+          : "text-taupe hover:bg-ivory")
+      }
+    >
+      <span aria-hidden>◔</span>
+      <span>Goals & Performance</span>
     </a>
   ) : null;
 }

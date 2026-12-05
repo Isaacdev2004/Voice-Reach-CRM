@@ -8,6 +8,8 @@ on:
       - "scripts/growth*"
       - "scripts/growth/**"
       - "supabase/migrations/*business_growth*"
+      - "supabase/migrations/*growth_ledger*"
+      - "scripts/verify-growth-preview-isolation*"
       - ".github/workflows/growth-isolation.yml"
 permissions:
   contents: read

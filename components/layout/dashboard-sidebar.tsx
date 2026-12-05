@@ -1,4 +1,6 @@
 "use client";
+import { Fragment } from "react";
+import { GrowthNavigationEntry } from "@/components/growth/access";
 import { ConciergeEntry } from "@/components/concierge/entry";
 
 import { useUpgradePlan } from "@/components/billing/upgrade-plan-provider";
@@ -66,21 +68,29 @@ export function DashboardSidebar({
           {dashboardNav.map((item) => {
             const active = isActiveNav(pathname, item.href);
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onMobileClose}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "dashboard-nav-item flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[14px] transition-colors duration-150",
-                  active
-                    ? "dashboard-nav-active font-medium text-ivory"
-                    : "text-taupe hover:bg-ivory/60 hover:text-ink",
+              <Fragment key={item.href}>
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onMobileClose}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "dashboard-nav-item flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[14px] transition-colors duration-150",
+                    active
+                      ? "dashboard-nav-active font-medium text-ivory"
+                      : "text-taupe hover:bg-ivory/60 hover:text-ink",
+                  )}
+                >
+                  <Icon name={item.icon} className="text-[20px] opacity-90" />
+                  <span>{item.label}</span>
+                </Link>
+                {item.href === "/dashboard" && (
+                  <GrowthNavigationEntry
+                    pathname={pathname}
+                    onClose={onMobileClose}
+                  />
                 )}
-              >
-                <Icon name={item.icon} className="text-[20px] opacity-90" />
-                <span>{item.label}</span>
-              </Link>
+              </Fragment>
             );
           })}
         </nav>

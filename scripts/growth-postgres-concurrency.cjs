@@ -44,8 +44,17 @@ function sql(s) {
     "create role anon;create role authenticated;create role service_role bypassrls;grant usage on schema public to service_role;create table contacts(id uuid primary key,owner_id text);grant select on contacts to service_role;create table audit_logs(id uuid default gen_random_uuid(),owner_id text,action text,entity_type text,entity_id uuid,metadata jsonb);grant insert on audit_logs to service_role;",
   );
   await sql(
+    "alter default privileges in schema public grant all on tables to anon,authenticated,service_role;",
+  );
+  await sql(
     fs.readFileSync(
       "supabase/migrations/20261205163824_business_growth_tracker.sql",
+      "utf8",
+    ),
+  );
+  await sql(
+    fs.readFileSync(
+      "supabase/migrations/20261205222304_growth_ledger_service_grants.sql",
       "utf8",
     ),
   );

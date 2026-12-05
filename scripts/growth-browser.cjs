@@ -105,6 +105,7 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
     "/api/growth/export": f.load("app/api/growth/export/route").GET,
   };
   const stub = {
+    "next/image": `import React from 'react';export default function Image({fill,priority,unoptimized,sizes,...p}){return React.createElement('img',p)}`,
     "@clerk/nextjs": `export const useUser=()=>({user:{id:'${f.owner}'},isLoaded:true});`,
     "next/navigation": `export const usePathname=()=>location.pathname;export const useSearchParams=()=>new URLSearchParams(location.search);`,
     "next/link": `import React from 'react';export default function Link(p){return React.createElement('a',p,p.children)}`,
@@ -146,6 +147,12 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
   const server = http.createServer(async (req, res) => {
     try {
       const u = new URL(req.url, origin);
+      if (u.pathname === "/brand/heroes/campaign-library-interior.png") {
+        res.setHeader("Content-Type", "image/png");
+        return res.end(
+          fs.readFileSync("public/brand/heroes/campaign-library-interior.png"),
+        );
+      }
       if (u.pathname === "/bundle.js") {
         res.setHeader("Content-Type", "application/javascript");
         return res.end(built.outputFiles[0].text);
@@ -240,6 +247,9 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       .getByRole("button", { name: "Record transaction", exact: true })
       .click();
     await page
+      .getByText("Reference & advanced linking", { exact: true })
+      .click();
+    await page
       .getByLabel("Transaction name / reference", { exact: true })
       .fill("Synthetic new buyer");
     await page
@@ -250,6 +260,9 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       .fill("350000");
     await page.getByLabel("Commission rate (%)", { exact: true }).fill("2.75");
     await page.getByLabel("Brokerage share (%)", { exact: true }).fill("25");
+    await page
+      .getByText("Referral fees & other expenses", { exact: true })
+      .click();
     await page.getByLabel("Referral fee (USD)", { exact: true }).fill("300");
     await page
       .getByLabel("Transaction fees (USD)", { exact: true })
@@ -347,6 +360,82 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       fullPage: true,
     });
     ok(true);
+    f.tables.business_growth_records.length = 0;
+    await page.goto(origin + "/dashboard/goals");
+    await page
+      .getByRole("heading", {
+        name: "What does success look like for you?",
+        exact: true,
+      })
+      .waitFor();
+    await page.screenshot({
+      path: shots + "/guided-empty.png",
+      fullPage: true,
+    });
+    await page
+      .getByRole("button", { name: "Skip for now", exact: true })
+      .click();
+    await page.reload();
+    await page
+      .getByRole("heading", {
+        name: "Your vision is ready when you are.",
+        exact: true,
+      })
+      .waitFor();
+    ok(true);
+    await page
+      .getByRole("button", { name: "Start my growth plan", exact: true })
+      .click();
+    await page
+      .getByLabel("Annual commission goal (USD)", { exact: true })
+      .fill("84000");
+    await page.getByLabel("Annual closing goal", { exact: true }).fill("12");
+    await page
+      .getByLabel("Average transaction value (USD)", { exact: true })
+      .fill("400000");
+    await page
+      .getByLabel("Planning commission rate (%)", { exact: true })
+      .fill("2.5");
+    await page
+      .getByLabel("Planning brokerage share (%)", { exact: true })
+      .fill("20");
+    await page
+      .getByLabel("Average transaction expenses (USD)", { exact: true })
+      .fill("1000");
+    await page
+      .getByLabel("Preferred reporting period", { exact: true })
+      .selectOption("quarter");
+    ok((await page.getByRole("dialog").innerText()).includes("$7,000.00"));
+    await page.screenshot({
+      path: shots + "/guided-planning.png",
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Save goals", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[aria-label="Report period"]').value ===
+        "quarter",
+    );
+    ok(f.tables.business_growth_records[0].payload.planning.rateBps === 250);
+    await page.reload();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[aria-label="Report period"]').value ===
+        "quarter",
+    );
+    ok(true);
+    await page.goto(
+      origin + "/dashboard/goals?contactId=" + f.id(1) + "&record=1",
+    );
+    await page.getByRole("dialog").waitFor();
+    ok(
+      (await page
+        .getByLabel("Associated contact", { exact: true })
+        .inputValue()) === f.id(1),
+    );
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    ok(f.tables.business_growth_records.length === 1);
     ok(errors.length === 0);
     ok(
       f.tables.outbound_messages.length === 0 &&
