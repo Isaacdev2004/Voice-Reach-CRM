@@ -76,7 +76,7 @@
     "test:owner-sms": "node scripts/owner-sms-consent.test.cjs && node scripts/owner-sms-manager.test.cjs",
     "test:owner-sms-browser": "node scripts/owner-sms-browser.cjs && node scripts/owner-sms-manager-browser.cjs",
     "test:contacts-pipeline-browser": "node scripts/contacts-pipeline-browser.cjs",
-    "test:growth": "node scripts/growth-model.test.cjs && node scripts/growth-api.test.cjs && node scripts/growth-database.test.cjs && node scripts/growth-release-package.test.cjs && node scripts/verify-growth-preview-isolation.test.cjs",
+    "test:growth": "node scripts/growth-model.test.cjs && node scripts/growth-api.test.cjs && node scripts/growth-database.test.cjs && node scripts/growth-release-package.test.cjs && node scripts/verify-growth-preview-isolation.test.cjs && node scripts/growth-journey.test.cjs",
     "test:growth-browser": "node scripts/growth-browser.cjs"
   },
   "dependencies": {

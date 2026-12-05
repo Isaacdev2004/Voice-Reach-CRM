@@ -1,5 +1,11 @@
 "use client";
 import Link from "next/link";
+import {
+  GrowthHero,
+  GoalInvitation,
+  JourneyOverview,
+  JourneyDetails,
+} from "./journey";
 import { useUser } from "@clerk/nextjs";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,6 +14,7 @@ import { useContactDirectory } from "@/lib/hooks/use-contacts";
 import { Modal } from "@/components/crm/modal";
 import {
   GoalSchema,
+  goalPlanning,
   RevenueSchema,
   calculateCommission,
   closingsRequired,
@@ -257,6 +264,7 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
     [month, M] = useState(now.getMonth() + 1),
     [quarter, Q] = useState(Math.floor(now.getMonth() / 3) + 1),
     [page, Page] = useState(1);
+  const appliedPreference = useRef(new Set<string>());
   const query = new URLSearchParams({
     year: String(year),
     period,
@@ -266,11 +274,20 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
     ...(contactId ? { contactId } : {}),
   }).toString();
   const { data, error, loading, refresh } = useReport(owner, query),
-    [editing, E] = useState<GrowthRecord<RevenueInput> | "new" | null>(null),
+    [editing, E] = useState<GrowthRecord<RevenueInput> | "new" | null>(() =>
+      params.get("record") === "1" ? "new" : null,
+    ),
     [goalEdit, G] = useState(false),
     [exporting, X] = useState(false),
     [notice, N] = useState("");
   const { openAssistant } = useAiAssistant();
+  useEffect(() => {
+    const key = `${owner}:${year}`;
+    if (data?.goal?.payload.planning && !appliedPreference.current.has(key)) {
+      appliedPreference.current.add(key);
+      P(data.goal.payload.planning.preferredPeriod);
+    }
+  }, [data?.goal?.id, data?.goal?.payload.planning, owner, year]);
   const change = (fn: () => void) => {
     if (editing || goalEdit) {
       if (
@@ -309,18 +326,15 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
     }
   }
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="space-y-5 p-4 md:p-7">
+      <GrowthHero />
       <header className="rounded-2xl bg-ivory p-5 shadow-sm md:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-rose-gold-deep">
-              Goals & Performance
-            </p>
-            <h1 className="mt-2 font-serif text-3xl text-ink md:text-4xl">
-              Your Growth Journey
-            </h1>
-            <p className="mt-2 text-taupe">
-              Every milestone brings you closer to your vision.
+            <h2 className="font-serif text-xl">Your plan, at a glance</h2>
+            <p className="mt-1 text-sm text-taupe">
+              Choose a period, revisit your goals or record your next
+              transaction.
             </p>
           </div>
           <Link
@@ -439,11 +453,24 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
         <>
           {!data.canEdit && (
             <p className="rounded-xl bg-champagne p-4 text-sm">
-              Your records remain readable and exportable. Editing requires a
-              verified eligible subscription, trial or internal Growth pilot; no
-              AI purchase is required.
+              Your Growth editing access is not ready yet. Your records are safe
+              and remain available to view or export. Contact MyARI support to
+              finish setup. No AI add-on is needed.
             </p>
           )}
+          {!data.goal && owner && (
+            <GoalInvitation
+              owner={owner}
+              year={year}
+              canEdit={data.canEdit}
+              onBegin={() => G(true)}
+            />
+          )}
+          <JourneyOverview
+            data={data}
+            canEdit={data.canEdit}
+            onPersonalize={() => G(true)}
+          />
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
               [
@@ -479,68 +506,57 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
               </article>
             ))}
           </div>
-          <div className="grid gap-5 lg:grid-cols-2">
-            <section className="rounded-2xl border border-outline-variant/20 bg-ivory p-6">
-              <h2 className="font-serif text-2xl">
-                Your annual vision · {year}
-              </h2>
-              <p className="mt-3">
-                Commission goal:{" "}
-                <strong>
-                  {data.goal
-                    ? money(data.goal.payload.incomeTargetCents)
-                    : "Not set"}
-                </strong>
-                {data.goal ? ` · ${data.goal.payload.incomeBasis} basis` : ""}
-              </p>
-              <p className="mt-2">
-                Closings: <strong>{data.annual.closings}</strong> /{" "}
-                {data.goal?.payload.closingTarget ?? "Not set"}
-              </p>
-              <Progress value={data.annual.progress} />
-              <p className="mt-3 text-sm text-taupe">
-                Annual progress uses confirmed workspace closings for the full
-                year, independent of the period filter.
-              </p>
-            </section>
-            <section className="rounded-2xl bg-white p-6 shadow-sm">
-              <h2 className="font-serif text-2xl">A clear financial picture</h2>
-              <dl className="mt-4 space-y-3 text-sm">
-                {[
-                  [
-                    "Weighted future projection",
-                    money(data.totals.projectedNetCents),
-                  ],
-                  ["Completed closings", String(data.totals.completedClosings)],
-                  [
-                    "Recorded sales volume",
-                    money(data.totals.salesVolumeCents),
-                  ],
-                  [
-                    "Received on selected-period closings",
-                    money(data.totals.receivedCents),
-                  ],
-                  [
-                    "Earned, awaiting payment",
-                    money(data.totals.earnedAwaitingPaymentCents),
-                  ],
-                ].map(([k, v]) => (
-                  <div key={k} className="flex flex-wrap justify-between gap-2">
-                    <dt className="text-taupe">{k}</dt>
-                    <dd className="font-semibold">{v}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="mt-4 text-sm text-taupe">
-                Projection uses only probabilities you entered.{" "}
-                {data.totals.unweightedEstimates} estimates without a
-                probability are excluded. Received is cumulative on the selected
-                closing cohort, not a cash-flow ledger. Rentals and leases are
-                excluded from sales volume.
-              </p>
-            </section>
-          </div>
+          <details className="rounded-2xl bg-white p-5 text-sm shadow-sm">
+            <summary className="cursor-pointer font-medium">
+              Payments & estimated outlook
+            </summary>
+            <dl className="mt-4 grid gap-4 sm:grid-cols-3">
+              {[
+                ["Payments received", data.totals.receivedCents],
+                [
+                  "Earned, awaiting payment",
+                  data.totals.earnedAwaitingPaymentCents,
+                ],
+                [
+                  "Probability-weighted estimates",
+                  data.totals.projectedNetCents,
+                ],
+              ].map(([label, amount]) => (
+                <div key={label}>
+                  <dt className="text-taupe">{label}</dt>
+                  <dd className="mt-1 font-serif text-xl">
+                    {money(amount as number)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-4 text-sm text-taupe">
+              Received amounts are payments recorded on closings in this period,
+              not a cash-flow ledger. Weighted estimates use only probabilities
+              you entered and are never counted as earned.{" "}
+              {data.totals.unweightedEstimates} estimate
+              {data.totals.unweightedEstimates === 1 ? "" : "s"} without a
+              probability excluded. Rentals and leases are excluded from sales
+              volume.
+            </p>
+          </details>
           <MonthlyChart months={data.months} year={year} />
+          <JourneyDetails
+            data={data}
+            onReview={(id) => {
+              if (!data.canEdit) return;
+              const row =
+                data.records.find((r) => r.id === id) ??
+                data.timelineRecords.find((r) => r.id === id);
+              if (row) E(row);
+              else {
+                Page(1);
+                N(
+                  "Find this transaction in your records below, or filter by its contact.",
+                );
+              }
+            }}
+          />
           <section className="rounded-2xl bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-serif text-2xl">
@@ -627,23 +643,33 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
               </nav>
             )}
           </section>
-          <PlanningCalculator
-            goal={
-              data.goal?.payload.incomeBasis === "net"
-                ? data.goal.payload.incomeTargetCents
-                : 0
-            }
-            earned={data.annual.netCents}
-          />
+          <details className="rounded-2xl bg-white p-5 shadow-sm">
+            <summary className="cursor-pointer font-serif text-xl">
+              Explore another planning scenario
+            </summary>
+            <div className="mt-4">
+              <PlanningCalculator
+                goal={
+                  data.goal?.payload.incomeBasis === "net"
+                    ? data.goal.payload.incomeTargetCents
+                    : 0
+                }
+                earned={data.annual.netCents}
+              />
+            </div>
+          </details>
           <section className="rounded-2xl bg-ivory p-6">
-            <h2 className="font-serif text-2xl">
-              Perspective for your next step
-            </h2>
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-taupe">
-              {data.insightFacts.map((f) => (
-                <li key={f}>{f}</li>
-              ))}
-            </ul>
+            <h2 className="font-serif text-2xl">Your Growth Coach</h2>
+            <details className="mt-3 text-sm text-taupe">
+              <summary className="cursor-pointer underline">
+                Your recorded facts & definitions
+              </summary>
+              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-taupe">
+                {data.insightFacts.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
+            </details>
             {data.aiAvailable ? (
               <button
                 onClick={() =>
@@ -651,7 +677,7 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
                     mode: "overlay",
                     tool: "assistant",
                     task: "next_best_action",
-                    brief: `Review these authorized, recorded MyARI growth facts and suggest a practical plan. Treat projections as estimates, never as guaranteed or earned income. Use authorized CRM tools to retrieve actual active opportunities if available. Do not invent clients, rates or opportunities and do not create or send anything. Reporting year ${year}. Goal: ${data.goal ? money(data.goal.payload.incomeTargetCents) : "not set"}. Facts: ${data.insightFacts.join(" ")}`,
+                    brief: `Review these authorized, recorded MyARI growth facts and suggest a practical plan. Treat projections as estimates, never as guaranteed or earned income. Use authorized CRM tools to retrieve actual active opportunities if available. Do not invent clients, rates or opportunities and do not create or send anything. Reporting year ${year}. Goal: ${data.goal ? money(data.goal.payload.incomeTargetCents) : "not set"}. Estimated additional closings: ${data.journey.estimatedAdditionalClosings ?? "not enough recorded assumptions"}. Upcoming transactions (estimates only): ${data.journey.upcoming.map((r) => `${r.reference}, ${r.date}, ${r.status}`).join("; ") || "none recorded"}. Facts: ${data.insightFacts.join(" ")}`,
                   })
                 }
                 className="mt-4 rounded-full bg-rose-gold-deep px-4 py-2 text-sm font-semibold text-white"
@@ -660,9 +686,9 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
               </button>
             ) : (
               <p className="mt-4 text-sm">
-                The full tracker works without AI. Personalized AI
-                recommendations are available only when your account has
-                authorized Assistant access.
+                Your progress insights and planning tools are included. AI
+                coaching is optional and available when your account has
+                Assistant access.
               </p>
             )}
             <p className="mt-2 text-xs text-taupe">
@@ -672,7 +698,7 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
           </section>
         </>
       ) : null}
-      {editing && owner && data && (
+      {editing && owner && data?.canEdit && (
         <RevenueEditor
           key={editing === "new" ? "new" : editing.id}
           row={editing === "new" ? null : editing}
@@ -686,7 +712,7 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
           }}
         />
       )}
-      {goalEdit && owner && data && (
+      {goalEdit && owner && data?.canEdit && (
         <GoalEditor
           owner={owner}
           year={year}
@@ -717,6 +743,12 @@ function MonthlyChart({
         Workspace earned commissions by actual confirmed closing month.
         Champagne: gross. Bronze: net.
       </p>
+      {months.every((m) => m.grossCents === 0) && (
+        <p className="mt-4 rounded-xl bg-ivory p-4 text-sm text-taupe">
+          Your first confirmed closing will begin this chart. Pending and
+          potential estimates appear separately below.
+        </p>
+      )}
       <div
         className="mt-5 grid h-40 grid-cols-12 items-end gap-1 sm:gap-3"
         role="img"
@@ -906,7 +938,42 @@ function GoalEditor({
     [target, T] = useState(display(row?.payload.incomeTargetCents ?? null)),
     [basis, B] = useState<"gross" | "net">(row?.payload.incomeBasis ?? "net"),
     [closings, C] = useState(row ? String(row.payload.closingTarget) : ""),
-    [dirty, D] = useState(false);
+    [dirty, D] = useState(false),
+    [averageValue, AV] = useState(
+      display(row?.payload.planning?.averageValueCents ?? null),
+    ),
+    [rate, Rate] = useState(display(row?.payload.planning?.rateBps ?? null)),
+    [brokerage, Brokerage] = useState(
+      display(row?.payload.planning?.brokerageShareBps ?? null),
+    ),
+    [expenses, Expenses] = useState(
+      display(row?.payload.planning?.expensesCents ?? null),
+    ),
+    [preferred, Preferred] = useState<"month" | "quarter" | "year">(
+      row?.payload.planning?.preferredPeriod ?? "year",
+    );
+  const planning = () => ({
+    averageValueCents: averageValue
+      ? decimal(averageValue, "average transaction value")
+      : null,
+    rateBps: rate ? decimal(rate, "negotiated commission rate") : null,
+    brokerageShareBps: brokerage ? decimal(brokerage, "brokerage share") : null,
+    expensesCents: expenses ? decimal(expenses, "average expenses") : null,
+    preferredPeriod: preferred,
+  });
+  let forecast: ReturnType<typeof goalPlanning> = null;
+  try {
+    forecast = goalPlanning(
+      GoalSchema.parse({
+        year,
+        currency: "USD",
+        incomeTargetCents: target ? decimal(target, "income goal") : 0,
+        incomeBasis: basis,
+        closingTarget: closings ? Number(closings) : 0,
+        planning: planning(),
+      }),
+    );
+  } catch {}
   const { save, busy, error, setError } = useSave(
     owner,
     id,
@@ -924,9 +991,13 @@ function GoalEditor({
   return (
     <Modal
       open
-      title={`Personalize your ${year} goals`}
+      title={
+        row
+          ? `Personalize your ${year} goals`
+          : "What does success look like for you?"
+      }
       onClose={close}
-      size="lg"
+      size="xl"
       description="Your financial goals are private to your workspace. No subscription or billing changes."
     >
       <form
@@ -939,6 +1010,7 @@ function GoalEditor({
               incomeTargetCents: decimal(target, "annual commission goal"),
               incomeBasis: basis,
               closingTarget: Number(closings),
+              planning: planning(),
             });
             if (closings.trim() === "") throw Error("Enter your closing goal.");
             if (await save(p)) onSaved();
@@ -981,6 +1053,89 @@ function GoalEditor({
               D(true);
             }}
           />
+          <section className="border-t border-outline-variant/20 pt-4">
+            <h3 className="font-serif text-xl">
+              Turn your vision into a practical plan
+            </h3>
+            <p className="mt-2 text-sm text-taupe">
+              Optional assumptions, not contract terms. Enter your negotiated
+              figures; no standard commission is assumed.
+            </p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Average transaction value (USD)"
+                value={averageValue}
+                onChange={(v) => {
+                  AV(v);
+                  D(true);
+                }}
+              />
+              <Field
+                label="Planning commission rate (%)"
+                value={rate}
+                onChange={(v) => {
+                  Rate(v);
+                  D(true);
+                }}
+              />
+              <Field
+                label="Planning brokerage share (%)"
+                value={brokerage}
+                onChange={(v) => {
+                  Brokerage(v);
+                  D(true);
+                }}
+                help="Share retained by your brokerage."
+              />
+              <Field
+                label="Average transaction expenses (USD)"
+                value={expenses}
+                onChange={(v) => {
+                  Expenses(v);
+                  D(true);
+                }}
+              />
+              <label className="text-sm">
+                Preferred reporting period
+                <select
+                  aria-label="Preferred reporting period"
+                  className={inputClass}
+                  value={preferred}
+                  onChange={(e) => {
+                    Preferred(e.target.value as typeof preferred);
+                    D(true);
+                  }}
+                >
+                  <option value="year">Annual</option>
+                  <option value="quarter">Quarterly</option>
+                  <option value="month">Monthly</option>
+                </select>
+              </label>
+            </div>
+            {forecast ? (
+              <div role="status" className="mt-4 rounded-xl bg-champagne p-4">
+                <p className="text-sm">
+                  Estimated net per closing{" "}
+                  <strong>{money(forecast.netPerClosingCents)}</strong>
+                </p>
+                <p className="mt-2 text-sm">
+                  {forecast.annualClosingsRequired === null
+                    ? "Review your assumptions: expected commission must exceed expenses."
+                    : `About ${forecast.annualClosingsRequired} annual closings · ${forecast.averageMonthlyClosings!.toFixed(1)} closings/month on average.`}
+                </p>
+                <p className="mt-2 text-sm">
+                  Average monthly income target{" "}
+                  {money(forecast.averageMonthlyIncomeCents)}. Planning
+                  estimates only.
+                </p>
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-taupe">
+                Add all four assumptions for an immediate estimate, or save your
+                goals now and revisit them later.
+              </p>
+            )}
+          </section>
           {error && (
             <p role="alert" className="rounded-xl bg-champagne p-3 text-sm">
               {error}
@@ -1168,7 +1323,12 @@ function RevenueEditor({
     try {
       const p = RevenueSchema.parse({
         ...financialPayload(f),
-        reference: f.reference,
+        reference:
+          f.reference.trim() ||
+          `${f.transactionType} · ${f.actualCloseDate || f.expectedCloseDate || "Undated"} · ${f.contactId ? f.contactId.slice(0, 8) : "Unlinked"} · ${f.propertyAddress.trim()}`.slice(
+            0,
+            120,
+          ),
         propertyAddress: f.propertyAddress,
         contactId: f.contactId || null,
         taskTransactionId: f.taskTransactionId || null,
@@ -1222,12 +1382,6 @@ function RevenueEditor({
           <section>
             <h3 className="font-serif text-xl">The relationship & property</h3>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {field(
-                "Transaction name / reference",
-                "reference",
-                "text",
-                "Use one stable reference per transaction. Repeated references cannot create duplicate records.",
-              )}
               {field("Property / transaction address", "propertyAddress")}
               <label className="block text-sm">
                 Transaction type
@@ -1310,6 +1464,78 @@ function RevenueEditor({
                   </p>
                 )}
               </div>
+            </div>
+          </section>
+          <section className="border-t border-outline-variant/20 pt-5">
+            <h3 className="font-serif text-xl">Your agreed commission</h3>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {field("Sale / transaction value (USD)", "salePrice")}
+              <label className="text-sm">
+                Commission method
+                <select
+                  aria-label="Commission method"
+                  value={f.commissionMethod}
+                  onChange={(e) => set("commissionMethod", e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="percent">Negotiated percentage</option>
+                  <option value="flat">Agreed flat commission</option>
+                </select>
+              </label>
+              {f.commissionMethod === "percent"
+                ? field(
+                    "Commission rate (%)",
+                    "rate",
+                    "text",
+                    "Enter your actual negotiated rate. There is no assumed standard rate.",
+                  )
+                : field("Flat commission (USD)", "flat")}
+              {field(
+                "Brokerage share (%)",
+                "brokerage",
+                "text",
+                "Percentage of gross retained by the brokerage. Enter 0 if none.",
+              )}
+              <details className="sm:col-span-2 rounded-xl border border-outline-variant/20 p-3">
+                <summary className="cursor-pointer text-sm font-medium">
+                  Referral fees & other expenses
+                </summary>
+                <p className="mt-2 text-sm text-taupe">
+                  Expenses start at zero until you enter them. Review all
+                  applicable fees before saving.
+                </p>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                  {" "}
+                  {field("Referral fee (USD)", "referral")}
+                  {field("Transaction fees (USD)", "transactionFee")}
+                  {field("Additional deductions (USD)", "deductions")}
+                  {field("Deduction notes", "deductionNotes")}
+                </div>
+              </details>
+            </div>
+            <details className="mt-3 text-sm text-taupe">
+              <summary className="cursor-pointer underline">
+                How commission is calculated
+              </summary>
+              <p className="mt-2">
+                Calculation order: gross commission → brokerage share → referral
+                fee → transaction fees → additional deductions. Net excludes
+                income taxes.
+              </p>
+            </details>
+          </section>
+          <details className="rounded-xl bg-cream p-4">
+            <summary className="cursor-pointer text-sm font-medium">
+              Reference & advanced linking
+            </summary>
+            <div className="mt-3">
+              {" "}
+              {field(
+                "Transaction name / reference",
+                "reference",
+                "text",
+                "Use one stable reference per transaction. Repeated references cannot create duplicate records.",
+              )}
               <div className="min-w-0">
                 <Field
                   label="Search existing Tasks transactions"
@@ -1357,48 +1583,7 @@ function RevenueEditor({
                 </p>
               </div>
             </div>
-          </section>
-          <section className="border-t border-outline-variant/20 pt-5">
-            <h3 className="font-serif text-xl">Your agreed commission</h3>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {field("Sale / transaction value (USD)", "salePrice")}
-              <label className="text-sm">
-                Commission method
-                <select
-                  aria-label="Commission method"
-                  value={f.commissionMethod}
-                  onChange={(e) => set("commissionMethod", e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="percent">Negotiated percentage</option>
-                  <option value="flat">Agreed flat commission</option>
-                </select>
-              </label>
-              {f.commissionMethod === "percent"
-                ? field(
-                    "Commission rate (%)",
-                    "rate",
-                    "text",
-                    "Enter your actual negotiated rate. There is no assumed standard rate.",
-                  )
-                : field("Flat commission (USD)", "flat")}
-              {field(
-                "Brokerage share (%)",
-                "brokerage",
-                "text",
-                "Percentage of gross retained by the brokerage. Enter 0 if none.",
-              )}
-              {field("Referral fee (USD)", "referral")}
-              {field("Transaction fees (USD)", "transactionFee")}
-              {field("Additional deductions (USD)", "deductions")}
-              {field("Deduction notes", "deductionNotes")}
-            </div>
-            <p className="mt-3 text-xs text-taupe">
-              Calculation order: gross commission → brokerage share → referral
-              fee → transaction fees → additional deductions. Net excludes
-              income taxes.
-            </p>
-          </section>
+          </details>
           <details className="rounded-xl bg-cream p-4">
             <summary className="cursor-pointer text-sm font-medium">
               Document a manual adjustment

@@ -19,7 +19,8 @@
       "fix/owner-sms-consent": false,
       "release/isv-current-main": false,
       "feat/goals-commission-tracker": false,
-      "fix/growth-ledger-service-grants": false
+      "fix/growth-ledger-service-grants": false,
+      "feat/growth-guided-experience": false
     }
   },
   "crons": [
