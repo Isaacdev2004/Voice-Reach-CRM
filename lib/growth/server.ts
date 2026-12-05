@@ -5,6 +5,17 @@ import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { loadSavedSettings } from "@/lib/billing/settings-store";
 async function mayEdit(owner: string) {
+  // Owner-authorized broad Development testing. This can never unlock Production.
+  const stagingUrl = "https://jojgdfpmaxvbhobjrsbm.supabase.co";
+  if (
+    process.env.GROWTH_TRACKER_PREVIEW_EDITING_ENABLED === "true" &&
+    process.env.VERCEL_ENV === "preview" &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === stagingUrl &&
+    (!process.env.SUPABASE_URL || process.env.SUPABASE_URL === stagingUrl) &&
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith("pk_test_") &&
+    process.env.CLERK_SECRET_KEY?.startsWith("sk_test_")
+  )
+    return true;
   // Complimentary internal pilots are explicit, server-only and independent of AI/Stripe.
   const pilotOwners = (process.env.GROWTH_TRACKER_PILOT_OWNER_IDS ?? "")
     .split(",")

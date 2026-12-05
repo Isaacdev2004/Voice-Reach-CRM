@@ -213,6 +213,39 @@ const assert = require("node:assert/strict"),
   process.env.GROWTH_TRACKER_PILOT_OWNER_IDS = "";
   f.actor(f.owner);
   ok((await (await routes.get(get())).json()).canEdit === false);
+  const priorEnv = Object.fromEntries(
+    [
+      "GROWTH_TRACKER_PREVIEW_EDITING_ENABLED",
+      "VERCEL_ENV",
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "SUPABASE_URL",
+      "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+      "CLERK_SECRET_KEY",
+    ].map((key) => [key, process.env[key]]),
+  );
+  Object.assign(process.env, {
+    GROWTH_TRACKER_PREVIEW_EDITING_ENABLED: "true",
+    VERCEL_ENV: "preview",
+    NEXT_PUBLIC_SUPABASE_URL: "https://jojgdfpmaxvbhobjrsbm.supabase.co",
+    SUPABASE_URL: "https://jojgdfpmaxvbhobjrsbm.supabase.co",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_SYNTHETIC_ONLY",
+    CLERK_SECRET_KEY: "sk_test_SYNTHETIC_ONLY",
+  });
+  f.actor("any-authenticated-development-owner");
+  ok((await (await routes.get(get())).json()).canEdit === true);
+  process.env.VERCEL_ENV = "production";
+  ok((await (await routes.get(get())).json()).canEdit === false);
+  process.env.VERCEL_ENV = "preview";
+  process.env.NEXT_PUBLIC_SUPABASE_URL =
+    "https://qlochlyyimulyzzrzyac.supabase.co";
+  ok((await (await routes.get(get())).json()).canEdit === false);
+  process.env.NEXT_PUBLIC_SUPABASE_URL =
+    "https://jojgdfpmaxvbhobjrsbm.supabase.co";
+  process.env.CLERK_SECRET_KEY = "sk_live_SYNTHETIC_ONLY";
+  ok((await (await routes.get(get())).json()).canEdit === false);
+  for (const [key, value] of Object.entries(priorEnv))
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
   delete process.env.ASSISTANT_V2_OWNER_IDS;
   ok(
     f.tables.campaign_recipients.length === 0 &&

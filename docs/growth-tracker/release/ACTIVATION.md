@@ -51,3 +51,7 @@ Set `GROWTH_TRACKER_ENABLED=false` and remove the two approved IDs from `GROWTH_
 ## Existing feature scope, unchanged
 
 No year-over-year comparison UI or brokerage cap ledger is implemented. The year filter is not a year-over-year comparison. Brokerage share is a fixed negotiated percentage per record, with explicit documented manual adjustments; it does not track cap thresholds/resets. These are reported gaps, not rebuilt in this release.
+
+## Owner-authorized broad Development editing
+
+The owner subsequently requested broad test access. `GROWTH_TRACKER_PREVIEW_EDITING_ENABLED=true` applies only with VERCEL_ENV=preview, exact staging Supabase URLs and pk_test/sk_test Clerk bindings. It grants editing to authenticated Development owners only; every record remains owner-scoped. Production/mixed bindings always reject this override. This switch must not be used as a Production entitlement and no Production setting is changed. The internal Production pilot list stays separately gated by approval.
