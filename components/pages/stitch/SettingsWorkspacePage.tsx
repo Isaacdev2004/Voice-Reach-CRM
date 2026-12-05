@@ -327,6 +327,7 @@ function SettingsSession() {
       setSettings(data.settings);
       setSavedSnapshot(JSON.stringify(data.settings));
       saveSettingsLocal(data.settings, user?.id);
+      window.dispatchEvent(new CustomEvent("myari:settings-saved", { detail: { ownerId: user?.id } }));
       setProfileEditing(false);
       if (data.profileSync !== false) {
         await user?.reload?.().catch(() => undefined);

@@ -214,12 +214,12 @@ function PipelineColumn({
           : "border-outline-variant/20",
       ].join(" ")}
     >
-      <header className="sticky top-0 z-10 mb-4 flex flex-col gap-2 bg-cream pb-3">
+      <header className="workspace-brand-pipeline-heading sticky top-0 z-10 mb-4 flex flex-col gap-2 bg-cream pb-3">
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-serif text-xl">{label}</h3>
           <span
             aria-label={`${label} count`}
-            className="rounded-full bg-white px-3 py-1 text-sm"
+            className="workspace-brand-pipeline-count rounded-full bg-white px-3 py-1 text-sm"
           >
             {loading || error ? "—" : (meta?.filtered ?? "—")}
           </span>
