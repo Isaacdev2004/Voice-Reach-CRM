@@ -44,3 +44,11 @@ The pre-existing page handler still reads the owner's complete snapshot server-s
 - No actual trial subscriber session, hosted Preview, live database write, carrier call, customer record read or Production feature activation was performed. No live acceptance or deployment is claimed.
 
 Recommended decision: ready for PR review and isolated authenticated staging acceptance; NOT yet a Production GO. Require final-head hosted CI and release approval before merge/deployment. Test a Development trial and paid identity with synthetic records, confirm direct stage requests cannot touch another owner, and repeat move/refresh/filter flows on a correctly isolated protected Preview.
+
+## Release scope update
+
+The owner explicitly removed additional 30,000-contact performance work from this release. No new pipeline migration or contact allowance change is included. Keep the existing allowance unchanged. The original pipeline implementation and its passing tests remain intact.
+
+The pipeline feature-page copy now matches the actual three lifecycle stages, source/category filtering and agent-controlled actions. It removes unsupported extra-stage, stage-triggered sending, conversion-analysis and end-user history claims. These corrections publish with the functional pipeline, not as a claim that current Production already has the toggle.
+
+An optional build-only isolation guard is provided for the existing QA project. It requires Development Clerk, the exact staging Supabase host, safe gates and a zero-row staging authorization check, and refuses Production targets. It never prints credentials or reads/writes contact rows. The explicit QA deployment may override only its build-ignore command; Production project configuration remains unchanged. Eight synthetic guard assertions pass. A failed guard is an environment blocker, not authenticated acceptance.
