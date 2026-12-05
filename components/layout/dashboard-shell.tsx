@@ -1,5 +1,6 @@
 "use client";
 
+import { GrowthAccessProvider } from "@/components/growth/access";
 import { AiAssistantProvider } from "@/components/ai/ai-assistant-context";
 import { AiAssistantSidebar } from "@/components/ai/ai-assistant-sidebar";
 import { AiFloatingButton } from "@/components/ai/ai-launcher-button";
@@ -156,6 +157,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
     <UpgradePlanProvider>
       <StartTrialTracker />
       <AiAssistantProvider>
+        <GrowthAccessProvider>
         <DashboardHeaderProvider
           searchPlaceholder={config.searchPlaceholder}
           showQuickCreate={config.showQuickCreate ?? true}
@@ -228,6 +230,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
           ) : null}
           <AiAssistantSidebar />
         </DashboardHeaderProvider>
+        </GrowthAccessProvider>
       </AiAssistantProvider>
     </UpgradePlanProvider>
   );

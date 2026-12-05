@@ -17,7 +17,8 @@
       "fix/workspace-contact-allowance": false,
       "fix/campaign-draft-reliability": false,
       "fix/owner-sms-consent": false,
-      "release/isv-current-main": false
+      "release/isv-current-main": false,
+      "feat/goals-commission-tracker": false
     }
   },
   "crons": [
