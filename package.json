@@ -108,7 +108,9 @@
     "eslint": "^9.39.0",
     "eslint-config-next": "^16.2.6",
     "tsx": "^4.19.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "@electric-sql/pglite": "0.3.14",
+    "playwright-core": "1.56.1"
   },
   "optionalDependencies": {
     "utf-8-validate": "^5.0.10"
