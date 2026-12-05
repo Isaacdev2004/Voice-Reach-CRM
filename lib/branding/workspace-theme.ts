@@ -13,7 +13,7 @@ export const MYARI_COLORS = {
 export const BRAND_PALETTES = [
   {
     id: "myari",
-    name: "MyARI original",
+    name: "MyARI Signature",
     description: "Warm ivory, champagne and bronze.",
     ...MYARI_COLORS,
   },
@@ -40,6 +40,38 @@ export const BRAND_PALETTES = [
     primaryColor: "#394953",
     secondaryColor: "#F0F2F1",
     accentColor: "#57788B",
+  },
+  {
+    id: "emerald-luxury",
+    name: "Emerald Luxury",
+    description: "Deep emerald, soft ivory and warm gold.",
+    primaryColor: "#214E42",
+    secondaryColor: "#EEF3EF",
+    accentColor: "#9B7A49",
+  },
+  {
+    id: "modern-navy",
+    name: "Modern Navy",
+    description: "Tailored navy, pale stone and muted brass.",
+    primaryColor: "#243E5A",
+    secondaryColor: "#EEF1F5",
+    accentColor: "#957A54",
+  },
+  {
+    id: "rose-champagne",
+    name: "Rose & Champagne",
+    description: "Soft rose, warm porcelain and champagne bronze.",
+    primaryColor: "#8A5666",
+    secondaryColor: "#FCF3F1",
+    accentColor: "#A77B58",
+  },
+  {
+    id: "classic-monochrome",
+    name: "Classic Monochrome",
+    description: "Refined graphite, ivory and slate.",
+    primaryColor: "#2D3034",
+    secondaryColor: "#F4F4F2",
+    accentColor: "#61676F",
   },
 ] as const;
 export type BrandColors = typeof MYARI_COLORS;

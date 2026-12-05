@@ -262,6 +262,11 @@ const { fixture } = require("./campaign-audit/harness.cjs");
       .locator("#outside-scope")
       .evaluate((e) => getComputedStyle(e).backgroundColor);
     for (const [name, file] of [
+      ["MyARI Signature", "myari-signature"],
+      ["Emerald Luxury", "emerald-luxury"],
+      ["Modern Navy", "modern-navy"],
+      ["Rose & Champagne", "rose-champagne"],
+      ["Classic Monochrome", "classic-monochrome"],
       ["Coastal Ink", "coastal-ink"],
       ["Atelier Plum", "atelier-plum"],
       ["Modern Slate", "modern-slate"],
@@ -326,14 +331,11 @@ const { fixture } = require("./campaign-audit/harness.cjs");
     })
       .png()
       .toBuffer();
-    await page
-      .locator("input[type=file]")
-      .nth(1)
-      .setInputFiles({
-        name: "synthetic-logo.png",
-        mimeType: "image/png",
-        buffer: png,
-      });
+    await page.locator("input[type=file]").nth(1).setInputFiles({
+      name: "synthetic-logo.png",
+      mimeType: "image/png",
+      buffer: png,
+    });
     await page
       .getByText(
         "Image uploaded privately. Review and save your Brand Kit to use it.",
@@ -414,7 +416,7 @@ const { fixture } = require("./campaign-audit/harness.cjs");
         result: "PASS",
         checks,
         scope:
-          "Actual Brand Kit, workspace provider and HTTP handlers; synthetic trial session, billing/DB/storage and page controller. Four palettes, preview isolation, retry, invalid HEX, refresh, reset, private logo upload/reuse, account switch, responsive layout and no sends.",
+          "Actual Brand Kit, workspace provider and HTTP handlers; synthetic trial session, billing/DB/storage and page controller. Eight palettes, preview isolation, retry, invalid HEX, refresh, reset, private logo upload/reuse, account switch, responsive layout and no sends.",
         screenshots: shots,
       }),
     );
