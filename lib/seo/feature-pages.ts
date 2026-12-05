@@ -231,41 +231,41 @@ const CORE_FEATURE_PAGES = {
     category: "CRM",
     title: "Real Estate Sales Pipeline Management",
     description:
-      "Track every lead through your real estate sales pipeline with MyARI - stages, tasks, and automated follow-up so nothing falls through the cracks.",
+      "Track every lead through your real estate sales pipeline with MyARI - contact stages, search, and agent-led follow-up.",
     h1: "Pipeline Management That Shows Who Needs You",
     eyebrow: "Pipeline",
     intro:
-      "See every lead's stage at a glance. Move contacts through your sales pipeline as they respond, schedule showings, or go under contract - with tasks and automation at every step.",
+      "Organize the contacts you already keep in MyARI. Lifecycle stages distinguish cold leads, active leads, and past clients.",
     sections: [
       {
         h2: "Visual pipeline for real estate",
         paragraphs: [
-          "Generic sales pipelines don't fit how agents work. MyARI pipeline stages reflect buyer inquiries, listing appointments, active clients, and closed deals - so your board matches your business.",
+          "Switch between List and Pipeline inside Contacts. The pipeline uses your existing Cold leads, Active leads, and Past clients. Drag a card between stages, or use its Stage control on mobile and with a keyboard.",
         ],
         bullets: [
-          "Drag-and-drop stage management",
+          "Cold leads, Active leads, and Past clients",
           "Tasks and reminders tied to each lead",
-          "Pipeline views filtered by source or tag",
-          "History of every stage change",
+          "Search and filter contacts by stage, source, and category",
+          "Open each contact to review its recorded information",
         ],
       },
       {
-        h2: "Automation at every stage",
+        h2: "Choose your next action",
         paragraphs: [
-          "Trigger follow-up campaigns when a lead enters a stage. New inquiry? Start your speed-to-lead sequence. Gone quiet for 30 days? Reactivation campaign. Pipeline and automation work together.",
+          "Changing a contact stage does not automatically send a message or enroll that contact in a campaign. Review tasks and campaign drafts separately; live communications require the applicable provider approval, consent, and sending authorization.",
         ],
       },
       {
         h2: "Know your numbers",
         paragraphs: [
-          "Track how many leads sit in each stage, where deals stall, and which sources convert - so you invest time and ad spend where they matter.",
+          "Review accurate contact totals by lifecycle stage and use source filters to organize follow-up. Stage counts are not conversion forecasts or revenue predictions.",
         ],
       },
     ],
     highlights: [
       { title: "Stage-based workflow", body: "Pipeline stages designed for real estate." },
       { title: "Task reminders", body: "Never miss a follow-up call or showing." },
-      { title: "Campaign triggers", body: "Automate outreach when stages change." },
+      { title: "Agent-led follow-up", body: "Review the next action before contacting a lead." },
       { title: "Source tracking", body: "See which lead sources fill your pipeline." },
     ],
     relatedProductHref: "/real-estate-crm",
