@@ -235,7 +235,7 @@ const CORE_FEATURE_PAGES = {
     h1: "Pipeline Management That Shows Who Needs You",
     eyebrow: "Pipeline",
     intro:
-      "Organize the contacts you already keep in MyARI. Lifecycle stages distinguish cold leads, active leads, and past clients.",
+      "See every lead's stage at a glance. Move contacts through your sales pipeline as they respond, schedule showings, or go under contract - with tasks and automation at every step.",
     sections: [
       {
         h2: "Visual pipeline for real estate",
