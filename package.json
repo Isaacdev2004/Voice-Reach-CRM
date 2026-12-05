@@ -67,7 +67,7 @@
     "test:assistant-personalization": "node scripts/assistant-personalization.test.cjs",
     "test:assistant-personalization-browser": "node scripts/assistant-personalization-browser.cjs",
     "test:managed-messaging": "node scripts/managed-messaging.test.cjs",
-    "test:isv": "node --import tsx scripts/isv-credentials.test.ts && node --import tsx scripts/a2p-readiness.test.ts && node scripts/isv-services.test.cjs && node scripts/twilio-audit/inventory.test.mjs",
+    "test:isv": "node --import tsx scripts/isv-credentials.test.ts && node --import tsx scripts/a2p-readiness.test.ts && node scripts/isv-services.test.cjs && node scripts/twilio-audit/inventory.test.mjs && node scripts/isv-disabled-release.test.cjs",
     "test:isv-db": "node scripts/isv-database.test.cjs && node scripts/isv-database.test.cjs --release-prerequisites",
     "test:isv-browser": "node scripts/isv-registration-browser.cjs",
     "test:contact-allowance": "node scripts/contact-allowance.test.cjs && node scripts/contact-allowance/import.test.cjs && node scripts/contact-allowance/identity.test.cjs",
