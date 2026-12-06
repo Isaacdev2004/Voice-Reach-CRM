@@ -1,0 +1,99 @@
+.pipeline-workspace {
+  color: #302b26;
+  font-size: 15px;
+  line-height: 1.5;
+  min-width: 0;
+}
+.pipeline-workspace button {
+  cursor: pointer;
+}
+.pipeline-workspace button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.pipeline-workspace .btn-primary,
+.pipeline-workspace .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 9px 16px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.pipeline-workspace .btn-primary {
+  background: var(--workspace-primary, #a77b58);
+  color: var(--workspace-on-primary, #000);
+  border: 1px solid transparent;
+}
+.pipeline-workspace .btn-secondary {
+  background: #fffef9;
+  border: 1px solid #dfd3c4;
+  color: #644e37;
+}
+.pipeline-workspace :is(input, select) {
+  border: 1px solid #d8cbbb;
+  border-radius: 10px;
+  min-height: 40px;
+  background: #fff;
+  color: #302b26;
+  font: inherit;
+  padding: 8px;
+  max-width: 100%;
+}
+.pipeline-workspace input[type="checkbox"] {
+  min-height: 18px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+}
+.pipeline-workspace input[type="color"] {
+  width: 58px;
+  padding: 3px;
+}
+.pipeline-workspace :is(button, a, input, select):focus-visible {
+  outline: 2px solid #755737;
+  outline-offset: 3px;
+}
+.pipeline-workspace article {
+  overflow-wrap: anywhere;
+}
+.pipeline-workspace aside label {
+  font-weight: 500;
+}
+.pipeline-workspace aside input:not([type="checkbox"]):not([type="color"]) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.pipeline-workspace .pipeline-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.pipeline-workspace .pipeline-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.pipeline-workspace .pipeline-filters form {
+  align-items: end;
+}
+.pipeline-workspace aside {
+  overscroll-behavior: contain;
+}
+@media (max-width: 640px) {
+  .pipeline-workspace .pipeline-filters > * {
+    flex: 1 1 150px;
+  }
+  .pipeline-workspace .pipeline-filters form {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+  .pipeline-workspace .pipeline-filters input {
+    width: 100%;
+  }
+}

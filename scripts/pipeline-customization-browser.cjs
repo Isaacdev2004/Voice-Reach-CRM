@@ -1,0 +1,320 @@
+/* Real React UI and API handlers with isolated PostgreSQL; synthetic Clerk only. */
+const fs = require("node:fs"),
+  http = require("node:http"),
+  assert = require("node:assert/strict"),
+  esbuild = require("esbuild"),
+  { PGlite } = require("@electric-sql/pglite"),
+  { fixture } = require("./campaign-audit/harness.cjs");
+(async () => {
+  const f = fixture(),
+    db = new PGlite();
+  process.env.PIPELINE_CUSTOMIZATION_ENABLED = "true";
+  process.env.GROWTH_TRACKER_ENABLED = "false";
+  await db.exec(
+    "create role anon;create role authenticated;create role service_role bypassrls;create table contacts(id uuid primary key,owner_id text,type text,first_name text,last_name text,source text,category text,tags jsonb,phone text,property_address text,budget numeric,lead_type text,created_at timestamptz default now());create table consent_records(id uuid,owner_id text,contact_id uuid,status text,created_at timestamptz);create table audit_logs(id uuid default gen_random_uuid(),owner_id text,action text,entity_type text,entity_id uuid,metadata jsonb,created_at timestamptz default now());",
+  );
+  await db.exec(
+    fs.readFileSync(
+      "supabase/migrations/20261205233246_customizable_contact_pipeline.sql",
+      "utf8",
+    ),
+  );
+  await db.exec(
+    fs.readFileSync(
+      "supabase/migrations/20261205235627_pipeline_group_identity.sql",
+      "utf8",
+    ),
+  );
+  await db.query(
+    "insert into contacts(id,owner_id,type,first_name,last_name,source,category,tags,property_address,budget,lead_type) values($1,$2,'Residential Lead','Alex','Morgan','Referral','Residential','[\"Priority review\"]','124 Coastal Avenue',750000,'Buyer'),($3,'private-owner','Commercial Lead','PRIVATE','RECORD','Private','Commercial','[]',null,null,null)",
+    [f.id(1), f.owner, f.id(2)],
+  );
+  let fail = false,
+    saved = null;
+  const service = f.stubs["@/lib/supabaseAdmin"].supabaseAdmin;
+  service.rpc = async (name, p) => {
+    if (fail) {
+      fail = false;
+      return { error: { message: "synthetic network failure" } };
+    }
+    if (name === "save_subscriber_settings") {
+      if ((saved?.updatedAt ?? null) !== p.p_expected)
+        return { error: { message: "SETTINGS_CONFLICT" } };
+      saved = p.p_settings;
+      return { data: saved };
+    }
+    try {
+      const args =
+        name === "manage_contact_pipeline"
+          ? [p.p_owner, p.p_operation, p.p_action, p.p_data]
+          : [p.p_owner, p.p_query];
+      const sql = `select ${name}(${args.map((_, i) => "$" + (i + 1)).join(",")}) as r`;
+      return { data: (await db.query(sql, args)).rows[0].r };
+    } catch (e) {
+      return { error: { message: e.message } };
+    }
+  };
+  f.stubs["@/lib/billing/settings-store"] = {
+    loadSavedSettings: async () => saved,
+  };
+  const routes = {
+    "/api/contacts/pipeline": f.load("app/api/contacts/pipeline/route"),
+    "/api/contacts/pipeline/preferences": f.load(
+      "app/api/contacts/pipeline/preferences/route",
+    ),
+    "/api/contacts/pipeline/financials": f.load(
+      "app/api/contacts/pipeline/financials/route",
+    ),
+  };
+  const stubs = {
+    "@/components/growth/access": `export const GrowthContactLink=()=>null;`,
+    "@clerk/nextjs": `export const useUser=()=>({user:{id:'${f.owner}'}});`,
+    "next/link": `import React from 'react';export default function Link(p){return React.createElement('a',p,p.children)}`,
+    "next/navigation": `export const useRouter=()=>({push:u=>location.href=u});`,
+  };
+  const bundle = await esbuild.build({
+    stdin: {
+      contents: `import React from 'react';import{createRoot}from'react-dom/client';import{CustomizablePipeline}from'./components/crm/pipeline/customizable-pipeline';createRoot(document.getElementById('app')).render(<CustomizablePipeline query={location.search.slice(1)}/>);`,
+      resolveDir: process.cwd(),
+      loader: "tsx",
+    },
+    bundle: true,
+    write: false,
+    loader: { ".css": "empty" },
+    platform: "browser",
+    jsx: "automatic",
+    define: { "process.env.NODE_ENV": '"production"' },
+    plugins: [
+      {
+        name: "synthetic-clerk",
+        setup(b) {
+          b.onResolve({ filter: /.*/ }, (a) =>
+            stubs[a.path] ? { path: a.path, namespace: "stub" } : undefined,
+          );
+          b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({
+            contents: stubs[a.path],
+            loader: "js",
+            resolveDir: process.cwd(),
+          }));
+        },
+      },
+    ],
+  });
+  let origin;
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, origin);
+      if (url.pathname === "/bundle.js")
+        return res.end(bundle.outputFiles[0].text);
+      if (url.pathname === "/styles.css") {
+        res.setHeader("content-type", "text/css");
+        return res.end(
+          fs.readFileSync("/tmp/workspace-branding.css", "utf8") +
+            "\n" +
+            fs.readFileSync("components/crm/pipeline/pipeline.css", "utf8"),
+        );
+      }
+      if (routes[url.pathname]) {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        const result = await routes[url.pathname][req.method](
+          new Request(url, {
+            method: req.method,
+            headers: { origin, ...req.headers },
+            ...(body ? { body } : {}),
+          }),
+        );
+        res.writeHead(result.status, Object.fromEntries(result.headers));
+        return res.end(Buffer.from(await result.arrayBuffer()));
+      }
+      res.end(
+        '<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><body class="bg-ivory text-ink"><main style="padding:24px"><p>Synthetic isolated Pipeline acceptance — no customer data</p><div id="app"></div></main><script src="/bundle.js"></script></html>',
+      );
+    } catch (e) {
+      res.statusCode = 500;
+      res.end(JSON.stringify({ error: e.message }));
+    }
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  origin = `http://127.0.0.1:${server.address().port}`;
+  const { chromium } = require("playwright-core"),
+    browser = await chromium.launch({
+      headless: true,
+      executablePath: "/usr/bin/chromium",
+      args: ["--no-sandbox"],
+    });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 1000 },
+  });
+  let checks = 0;
+  const ok = (v) => {
+    assert(v);
+    checks++;
+  };
+  try {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(origin);
+    await page
+      .getByRole("button", { name: "Personalize my pipeline" })
+      .waitFor();
+    ok(
+      (await page
+        .getByRole("button", { name: "Personalize my pipeline" })
+        .evaluate((button) => getComputedStyle(button).color)) ===
+        "rgb(0, 0, 0)",
+    );
+    await page.getByRole("button", { name: "Personalize my pipeline" }).click();
+    await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+    ok(!(await page.getByText("PRIVATE RECORD").count()));
+    await page.getByLabel("Move Alex").selectOption({ label: "Active leads" });
+    await page.getByRole("status").filter({ hasText: "Saved." }).waitFor();
+    ok(
+      (await db.query("select type from contacts where id=$1", [f.id(1)]))
+        .rows[0].type === "Active Residential Lead",
+    );
+    await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+    fs.mkdirSync("docs/pipeline-customization/screenshots", {
+      recursive: true,
+    });
+    await page.screenshot({
+      path: "docs/pipeline-customization/screenshots/default-desktop.png",
+      fullPage: true,
+    });
+    await page
+      .getByRole("button", { name: "Pipeline Settings", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Add custom stage" }).click();
+    await page.getByRole("status").filter({ hasText: "Saved." }).waitFor();
+    await page.getByLabel("Stage name").last().fill("Offer preparation");
+    await page
+      .getByRole("button", { name: "Save stage", exact: true })
+      .last()
+      .click();
+    await page
+      .getByRole("button", { name: "Offer preparation", exact: true })
+      .first()
+      .waitFor();
+    await page.getByLabel("View name").fill("My client journey");
+    await page.getByRole("button", { name: "Save view", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "View saved" }).waitFor();
+    ok(saved.pipelinePreferences.views[0].name === "My client journey");
+    await page.keyboard.press("Escape");
+    ok((await page.getByRole("dialog").count()) === 0);
+    await page.reload();
+    await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+    ok(
+      (await page
+        .getByRole("option", { name: "My client journey" })
+        .count()) === 1,
+    );
+    await page.getByLabel("Divide by").selectOption("tags");
+    await page.getByRole("button", { name: /Priority review/ }).waitFor();
+    if (
+      (await page
+        .getByRole("button", { name: /Priority review/ })
+        .getAttribute("aria-expanded")) !== "true"
+    )
+      await page.getByRole("button", { name: /Priority review/ }).click();
+    await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+    await page.screenshot({
+      path: "docs/pipeline-customization/screenshots/grouped-desktop.png",
+      fullPage: true,
+    });
+    fail = true;
+    await page.getByLabel("Move Alex").selectOption({ label: "Past clients" });
+    await page.getByRole("alert").waitFor();
+    ok(
+      (await db.query("select type from contacts where id=$1", [f.id(1)]))
+        .rows[0].type === "Active Residential Lead",
+    );
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+    await page
+      .getByRole("button", { name: "Pipeline Settings", exact: true })
+      .click();
+    await page.screenshot({
+      path: "docs/pipeline-customization/screenshots/settings-desktop.png",
+      fullPage: true,
+    });
+    const branding = f.load("lib/branding/workspace-theme");
+    for (const palette of branding.BRAND_PALETTES.filter((p) =>
+      ["emerald-luxury", "modern-navy", "rose-champagne"].includes(p.id),
+    )) {
+      const theme = branding.workspaceTheme(palette);
+      await page.evaluate((theme) => {
+        for (const [key, value] of Object.entries(theme))
+          document.documentElement.style.setProperty(key, value);
+      }, theme);
+      await page.screenshot({
+        path: `docs/pipeline-customization/screenshots/palette-${palette.id}.png`,
+        fullPage: true,
+      });
+    }
+    const pale = branding.workspaceTheme({
+      primaryColor: "#FFFFEE",
+      secondaryColor: "#FFFEF9",
+      accentColor: "#9A7B4F",
+    });
+    await page.evaluate((theme) => {
+      for (const [key, value] of Object.entries(theme))
+        document.documentElement.style.setProperty(key, value);
+    }, pale);
+    ok(
+      (await page
+        .getByRole("button", { name: "Save view", exact: true })
+        .evaluate((button) => getComputedStyle(button).color)) ===
+        "rgb(0, 0, 0)",
+    );
+    await page.evaluate(() => {
+      document.documentElement.removeAttribute("style");
+    });
+    await page.keyboard.press("Escape");
+    for (const width of [768, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page
+        .getByRole("button", { name: "Active leads", exact: true })
+        .scrollIntoViewIfNeeded();
+      await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+      await page.screenshot({
+        path: `docs/pipeline-customization/screenshots/pipeline-${width}.png`,
+        fullPage: true,
+      });
+      ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page
+      .getByRole("link", { name: "Alex Morgan" })
+      .locator("..")
+      .dragTo(
+        page
+          .getByRole("button", { name: "Past clients", exact: true })
+          .locator(".."),
+      );
+    await page.getByRole("status").filter({ hasText: "Saved." }).waitFor();
+    ok(
+      (await db.query("select type from contacts where id=$1", [f.id(1)]))
+        .rows[0].type === "Residential Past Client",
+    );
+    ok(errors.length === 0);
+    console.log(
+      JSON.stringify({
+        result: "PASS",
+        checks,
+        scope:
+          "Actual React and API handlers, isolated PostgreSQL, synthetic auth; movement, saved views, grouping, failed-write preservation, dialog escape, mobile/tablet overflow and no private records.",
+      }),
+    );
+  } finally {
+    await browser.close();
+    server.close();
+    await db.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

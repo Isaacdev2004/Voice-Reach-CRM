@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { growthJourney } from "./journey";
 const cents = z.number().int().min(0).max(1_000_000_000_000);
 const bps = z.number().int().min(0).max(10000);
 export const DateOnly = z
@@ -15,6 +16,16 @@ export const GoalSchema = z
     incomeTargetCents: cents,
     incomeBasis: z.enum(["gross", "net"]),
     closingTarget: z.number().int().min(0).max(100000),
+    planning: z
+      .object({
+        averageValueCents: cents.nullable().default(null),
+        rateBps: bps.nullable().default(null),
+        brokerageShareBps: bps.nullable().default(null),
+        expensesCents: cents.nullable().default(null),
+        preferredPeriod: z.enum(["month", "quarter", "year"]).default("year"),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export const RevenueSchema = z
@@ -322,6 +333,35 @@ export function growthReport(
       ) ||
         (!row.payload.expectedCloseDate && !row.payload.actualCloseDate)),
   );
+  const journey = growthJourney(
+    rows.map((row) => {
+      const c = calculateCommissionUnchecked(row.payload);
+      return {
+        ...row.payload,
+        id: row.id,
+        grossCents: c.grossCents,
+        netCents: c.netCents,
+        weightedNetCents:
+          row.payload.probabilityBps === null
+            ? null
+            : percentageCents(c.netCents, row.payload.probabilityBps),
+      };
+    }),
+    {
+      year: f.year,
+      period: f.period,
+      start,
+      end,
+      contactId: f.contactId,
+      targetCents: target,
+      annualEarnedCents,
+      annualClosings,
+      incomeBasis: goal?.payload.incomeBasis ?? "net",
+      estimatedPerClosingCents: goal
+        ? (goalPlanning(goal.payload)?.basisPerClosingCents ?? null)
+        : null,
+    },
+  );
   const pages = Math.max(1, Math.ceil(filtered.length / 20)),
     page = Math.min(f.page, pages);
   return {
@@ -341,6 +381,10 @@ export function growthReport(
     recordCount: filtered.length,
     period: { start, end },
     goal,
+    journey,
+    timelineRecords: journey.upcoming
+      .map((item) => rows.find((row) => row.id === item.id))
+      .filter((row): row is GrowthRecord<RevenueInput> => !!row),
     insightFacts: [
       `Annual confirmed net commission: ${money(annualNetCents)} across ${annualClosings} completed transactions. Average confirmed net commission: ${annualClosings ? money(Math.round(annualNetCents / annualClosings)) : "not yet available"}.`,
       `There are ${Math.max(0, Math.ceil((Date.UTC(f.year + 1, 0, 1) - Date.now()) / 86400000))} days remaining in the selected annual goal period (UTC).`,
@@ -472,4 +516,38 @@ export function revenueCsv(rows: GrowthRecord<RevenueInput>[]) {
       .map((row) => row.map(cell).join(","))
       .join("\r\n") + "\r\n"
   );
+}
+
+/** Planning only: the same negotiated-percentage and fee calculation engine as commission entry. */
+export function goalPlanning(goal: GoalInput) {
+  const p = goal.planning;
+  if (
+    !p ||
+    p.averageValueCents === null ||
+    p.rateBps === null ||
+    p.brokerageShareBps === null ||
+    p.expensesCents === null
+  )
+    return null;
+  const plan = closingsRequired(goal.incomeTargetCents, 0, {
+    salePriceCents: p.averageValueCents,
+    rateBps: p.rateBps,
+    brokerageShareBps: p.brokerageShareBps,
+    feesCents: p.expensesCents,
+  });
+  const gross = percentageCents(p.averageValueCents, p.rateBps),
+    basisPerClosingCents =
+      goal.incomeBasis === "gross" ? gross : plan.netPerClosingCents;
+  const closings =
+    basisPerClosingCents > 0
+      ? Math.ceil(goal.incomeTargetCents / basisPerClosingCents)
+      : null;
+  return {
+    grossPerClosingCents: gross,
+    netPerClosingCents: plan.netPerClosingCents,
+    basisPerClosingCents,
+    annualClosingsRequired: closings,
+    averageMonthlyClosings: closings === null ? null : closings / 12,
+    averageMonthlyIncomeCents: Math.round(goal.incomeTargetCents / 12),
+  };
 }
