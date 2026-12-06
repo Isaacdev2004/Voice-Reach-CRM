@@ -24,7 +24,7 @@
 }
 .pipeline-workspace .btn-primary {
   background: var(--workspace-primary, #a77b58);
-  color: var(--workspace-primary-text, #fff);
+  color: var(--workspace-on-primary, #000);
   border: 1px solid transparent;
 }
 .pipeline-workspace .btn-secondary {

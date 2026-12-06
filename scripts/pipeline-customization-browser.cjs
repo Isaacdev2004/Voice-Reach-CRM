@@ -67,6 +67,7 @@ const fs = require("node:fs"),
     ),
   };
   const stubs = {
+    "@/components/growth/access": `export const GrowthContactLink=()=>null;`,
     "@clerk/nextjs": `export const useUser=()=>({user:{id:'${f.owner}'}});`,
     "next/link": `import React from 'react';export default function Link(p){return React.createElement('a',p,p.children)}`,
     "next/navigation": `export const useRouter=()=>({push:u=>location.href=u});`,
@@ -154,6 +155,15 @@ const fs = require("node:fs"),
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(origin);
+    await page
+      .getByRole("button", { name: "Personalize my pipeline" })
+      .waitFor();
+    ok(
+      (await page
+        .getByRole("button", { name: "Personalize my pipeline" })
+        .evaluate((button) => getComputedStyle(button).color)) ===
+        "rgb(0, 0, 0)",
+    );
     await page.getByRole("button", { name: "Personalize my pipeline" }).click();
     await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
     ok(!(await page.getByText("PRIVATE RECORD").count()));
@@ -227,9 +237,45 @@ const fs = require("node:fs"),
       path: "docs/pipeline-customization/screenshots/settings-desktop.png",
       fullPage: true,
     });
+    const branding = f.load("lib/branding/workspace-theme");
+    for (const palette of branding.BRAND_PALETTES.filter((p) =>
+      ["emerald-luxury", "modern-navy", "rose-champagne"].includes(p.id),
+    )) {
+      const theme = branding.workspaceTheme(palette);
+      await page.evaluate((theme) => {
+        for (const [key, value] of Object.entries(theme))
+          document.documentElement.style.setProperty(key, value);
+      }, theme);
+      await page.screenshot({
+        path: `docs/pipeline-customization/screenshots/palette-${palette.id}.png`,
+        fullPage: true,
+      });
+    }
+    const pale = branding.workspaceTheme({
+      primaryColor: "#FFFFEE",
+      secondaryColor: "#FFFEF9",
+      accentColor: "#9A7B4F",
+    });
+    await page.evaluate((theme) => {
+      for (const [key, value] of Object.entries(theme))
+        document.documentElement.style.setProperty(key, value);
+    }, pale);
+    ok(
+      (await page
+        .getByRole("button", { name: "Save view", exact: true })
+        .evaluate((button) => getComputedStyle(button).color)) ===
+        "rgb(0, 0, 0)",
+    );
+    await page.evaluate(() => {
+      document.documentElement.removeAttribute("style");
+    });
     await page.keyboard.press("Escape");
     for (const width of [768, 390]) {
       await page.setViewportSize({ width, height: 1000 });
+      await page
+        .getByRole("button", { name: "Active leads", exact: true })
+        .scrollIntoViewIfNeeded();
+      await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
       await page.screenshot({
         path: `docs/pipeline-customization/screenshots/pipeline-${width}.png`,
         fullPage: true,
@@ -240,6 +286,20 @@ const fs = require("node:fs"),
         ),
       );
     }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page
+      .getByRole("link", { name: "Alex Morgan" })
+      .locator("..")
+      .dragTo(
+        page
+          .getByRole("button", { name: "Past clients", exact: true })
+          .locator(".."),
+      );
+    await page.getByRole("status").filter({ hasText: "Saved." }).waitFor();
+    ok(
+      (await db.query("select type from contacts where id=$1", [f.id(1)]))
+        .rows[0].type === "Residential Past Client",
+    );
     ok(errors.length === 0);
     console.log(
       JSON.stringify({

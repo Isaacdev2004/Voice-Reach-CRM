@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { GrowthContactLink } from "@/components/growth/access";
 import "./pipeline.css";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -420,6 +421,12 @@ export function CustomizablePipeline({ query }: { query: string }) {
       {summary?.configured && summary.groups.length === 0 && (
         <p className="rounded-xl bg-white p-5">
           No contacts match these filters.
+        </p>
+      )}
+      {summary?.configured && (
+        <p className="text-sm text-taupe md:hidden">
+          Swipe across to see each stage. Use a contact’s Move to menu to update
+          its stage.
         </p>
       )}
       {summary?.groups.map((group) => (
@@ -936,9 +943,7 @@ function Bucket({
               <Link href={`/dashboard/contacts/${card.id}`}>
                 Details, notes & tasks
               </Link>
-              <Link href={`/dashboard/goals?contactId=${card.id}&record=1`}>
-                Commission record
-              </Link>
+              <GrowthContactLink contactId={card.id} />
             </div>
           )}
         </article>
