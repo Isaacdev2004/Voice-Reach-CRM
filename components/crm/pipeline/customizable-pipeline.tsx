@@ -481,6 +481,10 @@ export function CustomizablePipeline({ query }: { query: string }) {
                       }}
                     >
                       <button
+                        title={stage.name}
+                        aria-label={
+                          collapsed ? `Expand ${stage.name}` : undefined
+                        }
                         aria-expanded={!collapsed}
                         onClick={() =>
                           update({
@@ -827,6 +831,8 @@ function Bucket({
     params.set("page", String(page));
     get(`/api/contacts/pipeline?${params}`)
       .then((data) => {
+        if (!canceled && data.ownerId !== owner)
+          throw Error("Workspace unavailable. Refresh before retrying.");
         if (!canceled && data.ownerId === owner) setCards(data.contacts);
       })
       .catch((e) => {

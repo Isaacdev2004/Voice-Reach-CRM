@@ -53,7 +53,7 @@ function contactFilterPill(active: boolean, variant: "category" | "stage" | "sor
 export function ContactManagementPage({customizablePipeline=false}:{customizablePipeline?:boolean}={}) {
   const { user } = useUser();
   const pipelineParams = useSearchParams();
-  if(customizablePipeline && pipelineParams.get("view")==="pipeline") return <main className="mx-auto w-full p-4 md:p-6"><div className="mb-4 flex items-center justify-between"><h1 className="font-serif text-3xl">Contacts</h1><Link href="/dashboard/contacts" className="btn-secondary">List view · Add contacts</Link></div><CustomizablePipeline key={user?.id??"signed-out"} query={pipelineParams.toString()} /></main>;
+  if(customizablePipeline && pipelineParams.get("view")==="pipeline") return <main className="mx-auto w-full p-4 md:p-6"><div className="mb-4 flex items-center justify-between"><h1 className="font-serif text-3xl">Contacts</h1><Link href="/dashboard/contacts?view=list&segment=all" className="btn-secondary">List view · Add contacts</Link></div><CustomizablePipeline key={user?.id??"signed-out"} query={pipelineParams.toString()} /></main>;
   return <ContactManagementWorkspace key={user?.id ?? "signed-out"} ownerId={user?.id} />;
 }
 
