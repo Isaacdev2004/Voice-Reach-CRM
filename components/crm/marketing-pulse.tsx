@@ -13,6 +13,7 @@ import {
 } from "@/lib/dashboard/layout";
 import { engagementDisplay } from "@/lib/dashboard/engagement-display";
 import { getRotatingResourceArticle } from "@/lib/seo/resource-articles";
+import type { PulseStory } from "@/lib/marketing/pulse";
 import { useEffect, useState, type ReactNode } from "react";
 
 type PulseCard = {
@@ -22,37 +23,6 @@ type PulseCard = {
   href?: string;
   meta?: string;
 };
-
-const MONTH_TRENDS: (PulseCard & { href: string; meta?: string })[] = [
-  {
-    badge: "Trending",
-    headline: "Winter buyers are still touring",
-    body: "Serious shoppers don’t pause in Q1 — re-engage cold leads with a market snapshot.",
-    href: "/dashboard/campaigns#campaign-builder",
-    meta: "Open campaign builder →",
-  },
-  {
-    badge: "Trending",
-    headline: "Spring luxury market heating up",
-    body: "Buyer demand for higher-end listings typically rises — re-engage past clients now.",
-    href: "/dashboard/campaigns",
-    meta: "Browse playbooks →",
-  },
-  {
-    badge: "Trending",
-    headline: "Summer listing photos matter more",
-    body: "Longer days and more showings — refresh listing visuals before your next launch.",
-    href: "/dashboard/properties",
-    meta: "Open Property Finder →",
-  },
-  {
-    badge: "Trending",
-    headline: "Fall is for past-client check-ins",
-    body: "Relocation and school-year moves pick up. A short voicemail or SMS keeps you top of mind.",
-    href: "/dashboard/campaigns",
-    meta: "Install a re-engagement playbook →",
-  },
-];
 
 function PulseBadge({ children }: { children: ReactNode }) {
   return (
@@ -127,9 +97,11 @@ export function MarketingPulse() {
   const [responseLift, setResponseLift] = useState<ReturnType<typeof engagementDisplay>>(null);
   const [hasLiveAnalytics, setHasLiveAnalytics] = useState(false);
 
+  const [stories, setStories] = useState<PulseStory[]>([]);
   useEffect(() => {
-    const quarter = Math.floor(new Date().getMonth() / 3);
-    const trend = MONTH_TRENDS[quarter];
+    let active = true;
+    const controller = new AbortController();
+    const trend: PulseCard = { badge: "Trending", headline: "Make space for meaningful follow-ups", body: "Plan a thoughtful client check-in and review your message before sending.", href: "/dashboard/campaigns#campaign-builder", meta: "Evergreen education · MyARI" };
     const article = getRotatingResourceArticle();
 
     void (async () => {
@@ -143,13 +115,14 @@ export function MarketingPulse() {
       let rate: number | null = null;
 
       try {
-        const analyticsRes = await fetch("/api/analytics?range=30d");
+        const analyticsRes = await fetch("/api/analytics?range=30d", { signal: controller.signal });
         const analytics = (await analyticsRes.json().catch(() => ({}))) as {
           kpis?: { id?: string; label?: string; value?: string; change?: string }[];
           rangeLabel?: string;
           fromLiveData?: boolean;
         };
 
+        if (!active) return;
         setRangeLabel(analytics.rangeLabel ?? "Last 30 days");
         setHasLiveAnalytics(Boolean(analytics.fromLiveData));
 
@@ -173,6 +146,7 @@ export function MarketingPulse() {
         // keep defaults
       }
 
+      if (!active) return;
       setDeliveryRate(rate);
       setCards([
         trend,
@@ -182,10 +156,23 @@ export function MarketingPulse() {
           headline: article.title,
           body: article.description,
           href: article.path,
-          meta: `Read guide · ${article.readTimeMinutes} min`,
+          meta: `MyARI · ${article.publishedAt} · Evergreen guide`,
         },
       ]);
+      try {
+        const response = await fetch("/api/marketing/pulse", { signal: controller.signal });
+        const edition = await response.json();
+        if (!active || !response.ok || !Array.isArray(edition.stories)) return;
+        const verified = edition.stories as PulseStory[];
+        setStories(verified);
+        const latest = verified[0];
+        if (latest) setCards(current => current.map(card => card.badge === "Trending" ? {
+          badge: "Trending", headline: latest.title, body: latest.summary, href: latest.url,
+          meta: `${latest.source} · ${latest.publishedAt.slice(0,10)} · National`,
+        } : card));
+      } catch { /* Keep dated education and existing analytics if a publisher is unavailable. */ }
     })();
+    return () => { active = false; controller.abort(); };
   }, []);
 
   const trendCard = cards.find((c) => c.badge === "Trending");
@@ -210,6 +197,7 @@ export function MarketingPulse() {
         </Link>
       </div>
 
+      {stories.length > 0 && <details className="mb-2 text-[11px] text-slate-text"><summary className="cursor-pointer">Latest publisher edition · More stories</summary><ul className="max-h-64 overflow-y-auto space-y-3 py-3">{stories.map(story => <li key={story.url}><a href={story.url} target="_blank" rel="noopener noreferrer" className="underline">{story.title}</a><p>{story.source} · {story.publishedAt.slice(0,10)} · {story.coverage}</p><p>{story.summary}</p></li>)}</ul></details>}
       <div className="dashboard-pulse-composition">
         <PulseTile href={trendCard?.href} className="dashboard-pulse-trend">
           <div className="dashboard-pulse-trend-copy">

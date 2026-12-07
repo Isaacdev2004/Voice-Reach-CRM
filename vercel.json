@@ -22,7 +22,8 @@
       "fix/growth-ledger-service-grants": false,
       "feat/growth-guided-experience": false,
       "feat/workspace-branding": false,
-      "feat/customizable-contact-pipeline": false
+      "feat/customizable-contact-pipeline": false,
+      "feat/marketing-pulse-refresh": false
     }
   },
   "crons": [
@@ -33,6 +34,10 @@
     {
       "path": "/api/dashboard/briefing/runner",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/marketing/pulse/refresh",
+      "schedule": "0 */4 * * *"
     }
   ],
   "functions": {
