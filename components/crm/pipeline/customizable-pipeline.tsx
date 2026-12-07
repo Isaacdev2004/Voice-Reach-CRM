@@ -6,6 +6,8 @@ import { PipelineContactDrawer } from "./pipeline-contact-drawer";
 import { AddContactModal } from "@/components/crm/add-contact-modal";
 import { ContactAvatar } from "@/components/crm/contact-avatar";
 import { phoneToTelUri } from "@/lib/phone";
+import { pipelineStageTheme } from "@/lib/branding/workspace-theme";
+import { PipelineColumnMotif } from "./column-motif";
 import { PipelineGlyph } from "./pipeline-glyph";
 import { GrowthContactLink } from "@/components/growth/access";
 import "./pipeline.css";
@@ -799,9 +801,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
                           : "pipeline-column"
                       }
                       style={
-                        {
-                          "--stage-color": stage.color,
-                        } as import("react").CSSProperties
+                        pipelineStageTheme(stage.color) as import("react").CSSProperties
                       }
                       onDragOver={(e) => {
                         if (dragged.current) {
@@ -826,6 +826,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
                         if (card) void move(card, stage.id);
                       }}
                     >
+                      <PipelineColumnMotif />
                       <div className="pipeline-stage-header">
                         <button
                           title={stage.name}
@@ -1462,7 +1463,7 @@ function PipelineContactCard({
   onMove: (card: Card, stage: string) => Promise<void>;
 }) {
   const money = usePipelineMoney();
-  const name = `${card.first_name} ${card.last_name ?? ""}`.trim(),
+  const name = `${card.first_name} ${card.last_name ?? ""}`.trim().replace(/[\s,;:!?…]+$|\.{2,}$/gu, ""),
     href = `/dashboard/contacts/${card.id}`,
     phone = phoneToTelUri(card.phone);
   return (
@@ -1643,7 +1644,6 @@ function PipelineContactCard({
         >
           <PipelineGlyph name="calendar" />
         </Link>
-        <span className="pipeline-card-stage-label">{stage.name}</span>
       </div>
       <details
         className="pipeline-card-overflow"

@@ -129,18 +129,33 @@ function darkEnough(color: string, minimum: number) {
   }
   return "#1A1A1A";
 }
+/** Readable presentation tokens for independent stage colors; no saved data changes. */
+export function pipelineStageTheme(color: string) {
+  HexColor.parse(color);
+  const mix = (amount: number) => hex(rgb(color).map((v,i) => v*amount + rgb("#FFFDFC")[i]*(1-amount)));
+  return { "--stage-color": color, "--stage-derived-surface": mix(.18), "--stage-derived-end": mix(.04), "--stage-derived-heading": darkEnough(color,5.4), "--stage-derived-motif": darkEnough(color,3) };
+}
 export function workspaceTheme(colors: BrandColors) {
   const primary = HexColor.parse(colors.primaryColor),
     secondary = HexColor.parse(colors.secondaryColor),
     accent = HexColor.parse(colors.accentColor);
   const estate = primary.toUpperCase() === "#405744" && secondary.toUpperCase() === "#E8EBE2" && accent.toUpperCase() === "#72836C";
   const parisian = primary.toUpperCase() === "#905568" && secondary.toUpperCase() === "#F9F5F4" && accent.toUpperCase() === "#B87985";
+  const collection = BRAND_PALETTES.find(p => p.primaryColor.toUpperCase()===primary.toUpperCase() && p.secondaryColor.toUpperCase()===secondary.toUpperCase() && p.accentColor.toUpperCase()===accent.toUpperCase())?.id;
+  const surfaces: Record<string,string[]> = {
+    myari:["#F1E3CE","#E8D5BF","#E4DBD1"], parisian:["#F9E6D5","#F6DDE0","#ECDCE9"],
+    "modern-estate":["#E7EBDD","#D9E5DA","#DDE6E9"], "modern-navy":["#E8E4DB","#DCE5EF","#E0E0EC"],
+    "classic-monochrome":["#EDE9E3","#E2E0DD","#D5D4D5"]
+  };
+  const colorsForStage = surfaces[collection??""];
+  const mix = (color:string,amount:number) => hex(rgb(color).map((v,i)=>v*amount+rgb("#FFFDFC")[i]*(1-amount)));
+  const stageTokens = Object.fromEntries(["cold","active","past"].flatMap((key,i)=>{
+    const source = colorsForStage?.[i] ?? mix([accent,primary,secondary][i],.22);
+    const heading=darkEnough(i===0?accent:primary,5.4);
+    return [[`--workspace-pipeline-${key}-surface`,mix(source,.9)],[`--workspace-pipeline-${key}-end`,mix(source,.32)],[`--workspace-pipeline-${key}-heading`,heading]];
+  }));
   const tint = (color: string, amount: number) => hex(rgb(color).map((v, i) => v * amount + rgb("#F7F6F1")[i] * (1 - amount)));
   return {
-    "--workspace-pipeline-text": parisian ? "#35272C" : "#352F2B",
-    "--workspace-pipeline-financial": parisian ? "#492332" : "#443D32",
-    "--workspace-pipeline-muted": parisian ? "#716068" : "#60615B",
-    "--workspace-pipeline-line": parisian ? "#E8DCDD" : "#DCDDD4",
     "--workspace-pipeline-hero": parisian ? "#F9F5F4" : "#F7F6F1",
     "--workspace-pipeline-milestone": parisian ? "#F9F5F4" : "#F5F3EC",
     "--workspace-pipeline-ink": darkEnough(primary, 5.2),
@@ -162,6 +177,19 @@ export function workspaceTheme(colors: BrandColors) {
     "--workspace-chart": darkEnough(accent, 3),
     "--workspace-primary-ink": darkEnough(primary, 4.5),
     "--workspace-focus": darkEnough(primary, 3),
+    "--workspace-pipeline-card": "#FFFFFF",
+    "--workspace-pipeline-button": darkEnough(primary,4.5),
+    "--workspace-pipeline-on-button": "#FFFFFF",
+    "--workspace-pipeline-financial": darkEnough(primary,7.2),
+    "--workspace-pipeline-text": darkEnough(primary,8),
+    "--workspace-pipeline-muted": darkEnough(primary,7.2),
+    "--workspace-pipeline-line": mix(primary,.16),
+    "--workspace-pipeline-focus": darkEnough(primary,4.5),
+    "--workspace-pipeline-avatar": mix(primary,.08),
+    "--workspace-pipeline-hover": mix(primary,.06),
+    "--workspace-pipeline-motif": darkEnough(primary,3),
+    "--workspace-pipeline-motif-opacity": collection === "modern-navy" || collection === "classic-monochrome" ? ".06" : ".1",
+    ...stageTokens,
   };
 }
 /** Marketing artwork shares the saved Brand Kit palette, independently of workspace opt-in. */
