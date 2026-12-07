@@ -50,6 +50,14 @@ export const BRAND_PALETTES = [
     accentColor: "#9B7A49",
   },
   {
+    id: "modern-estate",
+    name: "The Modern Estate Collection",
+    description: "Limestone, sage, eucalyptus and deep forest.",
+    primaryColor: "#405744",
+    secondaryColor: "#E8EBE2",
+    accentColor: "#72836C",
+  },
+  {
     id: "modern-navy",
     name: "The Kensington Collection",
     description: "Tailored navy, pale stone and muted brass.",
@@ -117,7 +125,17 @@ export function workspaceTheme(colors: BrandColors) {
   const primary = HexColor.parse(colors.primaryColor),
     secondary = HexColor.parse(colors.secondaryColor),
     accent = HexColor.parse(colors.accentColor);
+  const estate = primary.toUpperCase() === "#405744" && secondary.toUpperCase() === "#E8EBE2" && accent.toUpperCase() === "#72836C";
+  const tint = (color: string, amount: number) => hex(rgb(color).map((v, i) => v * amount + rgb("#F7F6F1")[i] * (1 - amount)));
   return {
+    "--workspace-pipeline-ink": darkEnough(primary, 5.2),
+    "--workspace-pipeline-background": estate ? "#F7F6F1" : "#FAF8F3",
+    "--workspace-pipeline-cold-surface": estate ? "#E8EBE2" : tint(accent, .12),
+    "--workspace-pipeline-active-surface": estate ? "#DFE7DF" : tint(primary, .12),
+    "--workspace-pipeline-past-surface": estate ? "#E2E9E7" : tint(secondary, .38),
+    "--workspace-pipeline-cold-accent": darkEnough(accent, 3),
+    "--workspace-pipeline-active-accent": darkEnough(primary, 3),
+    "--workspace-pipeline-past-accent": darkEnough(primary, 3),
     "--workspace-primary": primary,
     "--workspace-on-primary": readableText(primary),
     "--workspace-secondary": secondary,

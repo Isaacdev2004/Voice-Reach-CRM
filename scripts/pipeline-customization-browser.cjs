@@ -98,6 +98,8 @@ const fs = require("node:fs"),
       ],
     );
     f.tables.contacts.push({ id, owner_id: f.owner });
+    f.tables.contact_tasks ??= [];
+    f.tables.contact_tasks.push({ id: f.id(400+i), owner_id: f.owner, contact_id: id, title: ["Initial consultation", "Property showing", "Client check-in"][i%3], due_at: new Date(Date.now()+(i+2)*86400000).toISOString(), completed_at: null });
     const payload = {
       ...base,
       reference: `Synthetic sample ${i}`,
@@ -204,6 +206,10 @@ const fs = require("node:fs"),
           "content-type",
           url.pathname.endsWith("png") ? "image/png" : "image/webp",
         );
+        return res.end(fs.readFileSync("public" + url.pathname));
+      }
+      if (["dm-serif-display.woff", "plus-jakarta-sans.woff", "plus-jakarta-sans-semibold.woff"].some(name => url.pathname === "/fonts/pipeline/" + name)) {
+        res.setHeader("content-type", "font/woff");
         return res.end(fs.readFileSync("public" + url.pathname));
       }
       if (url.pathname === "/bundle.js")
@@ -348,6 +354,7 @@ const fs = require("node:fs"),
     fs.mkdirSync("docs/pipeline-customization/screenshots", {
       recursive: true,
     });
+    await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
       path: "docs/pipeline-customization/screenshots/default-desktop.png",
       fullPage: true,
@@ -378,18 +385,15 @@ const fs = require("node:fs"),
       const header = column.querySelector(".pipeline-stage-header");
       const avatar = column.querySelector(".pipeline-avatar");
       const card = column.querySelector(".pipeline-card");
-      const swatch = document.createElement("span");
-      swatch.style.color = getComputedStyle(column).getPropertyValue("--stage-color");
-      column.append(swatch);
-      const expected = getComputedStyle(swatch).color;
-      swatch.remove();
       return {
-        fullColor: getComputedStyle(header).backgroundColor === expected,
+        tintedSurface: getComputedStyle(header).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(column).backgroundColor !== "rgb(255, 255, 255)",
+        editorial: getComputedStyle(column.querySelector(".pipeline-stage-toggle")).fontFamily.includes("MyARI Estate Serif"),
+        fontsLoaded: document.fonts.check('16px "MyARI Estate Serif"') && document.fonts.check('14px "MyARI Estate Sans"'),
         circular: getComputedStyle(avatar).borderRadius === "50%",
         stableCardHeight: getComputedStyle(card).flexShrink === "0",
       };
     });
-    assert.deepEqual(boardPolish, { fullColor: true, circular: true, stableCardHeight: true });
+    assert.deepEqual(boardPolish, { tintedSurface: true, editorial: true, fontsLoaded: true, circular: true, stableCardHeight: true });
     checks++;
 
     await page
@@ -495,7 +499,7 @@ const fs = require("node:fs"),
     await page.addScriptTag({ path: require.resolve("axe-core") });
     const branding = f.load("lib/branding/workspace-theme");
     for (const palette of branding.BRAND_PALETTES.filter((p) =>
-      ["emerald-luxury", "modern-navy", "rose-champagne"].includes(p.id),
+      ["myari", "modern-estate", "emerald-luxury", "modern-navy", "rose-champagne"].includes(p.id),
     )) {
       const theme = branding.workspaceTheme(palette);
       await page.evaluate((theme) => {
