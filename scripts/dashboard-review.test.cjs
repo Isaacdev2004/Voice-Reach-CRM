@@ -41,6 +41,8 @@ const { chromium } = require("playwright"),
   const css =
     extra +
     compiled.css +
+    fs.readFileSync(path.join(root, "components/branding/workspace-editorial-fonts.css"), "utf8") +
+    fs.readFileSync(path.join(root, "components/growth/growth.css"), "utf8") +
     fs.readFileSync(path.join(root, "components/crm/dashboard-business-studio.css"), "utf8") +
     ':root{--font-serif:"Cormorant Garamond",Georgia,serif;--font-inter:Inter,Arial,sans-serif}';
   const server = http.createServer((req, res) => {
@@ -60,6 +62,9 @@ const { chromium } = require("playwright"),
       const file = path.join(fonts, path.basename(url.pathname));
       if (fs.existsSync(file)) data = fs.readFileSync(file);
       type = "font/woff2";
+    } else if (url.pathname.startsWith("/fonts/pipeline/")) {
+      data = fs.readFileSync(path.join(root, "public/fonts/pipeline", path.basename(url.pathname)));
+      type = "font/woff";
     } else if (url.pathname.startsWith("/brand/")) {
       const file = path.resolve(root, "public", url.pathname.slice(1));
       if (
@@ -227,7 +232,7 @@ const { chromium } = require("playwright"),
           });
         }
         const json = (data) => route.fulfill({ json: data });
-        const owner = await page.evaluate(() => window.__owner || "owner_a");
+        const owner = await page.evaluate(() => window.__owner || "owner_a").catch(() => "owner_a");
         const contacts =
           mode === "empty"
             ? []
@@ -390,6 +395,13 @@ const { chromium } = require("playwright"),
             },
             email: "review@example.test",
           });
+        if (u.pathname === "/api/settings/workspace-branding") return json({success:true,ownerId:"owner_a",enabled:process.env.DASHBOARD_REVIEW_PALETTE === "parisian",colors:{primaryColor:"#905568",secondaryColor:"#F9F5F4",accentColor:"#B87985"},businessName:"Synthetic review",logoUrl:""});
+        if (u.pathname === "/api/growth/access") return json({success:true,enabled:true});
+        if (u.pathname === "/api/growth") return json({success:true,ownerId:"owner_a",canEdit:true,
+          goal:{payload:{incomeBasis:"net",incomeTargetCents:7000000,closingTarget:10}},
+          annual:{grossCents:3450000,netCents:2610000,closings:3,progress:37.2857},
+          totals:{pendingNetCents:2490000},journey:{nextMilestone:{percent:50,remainingCents:890000}}});
+        if (u.pathname === "/api/marketing/pulse") return json({success:true,enabled:false,stories:[]});
         if (u.pathname === "/api/health") return json({ status: "ok" });
         if (u.pathname === "/api/integrations/status")
           return json({ claude: { configured: false } });
@@ -409,6 +421,7 @@ const { chromium } = require("playwright"),
         .filter({ hasText: "Client relationship check-in" })
         .first()
         .waitFor();
+      await page.locator(".growth-executive-body").waitFor();
       await page.getByRole("heading", { name: "The Business Studio", exact: true }).waitFor();
       assert.equal(await page.locator(".studio-tool").count(), 4);
       assert.equal(await page.locator(".studio-tool").filter({ hasText: "Create a Newsletter" }).getAttribute("href"), "/dashboard/campaigns?new=1#campaign-builder");
