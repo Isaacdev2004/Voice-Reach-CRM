@@ -16,6 +16,7 @@ export const GoalSchema = z
     incomeTargetCents: cents,
     incomeBasis: z.enum(["gross", "net"]),
     closingTarget: z.number().int().min(0).max(100000),
+    salesVolumeTargetCents: cents.nullable().optional(),
     planning: z
       .object({
         averageValueCents: cents.nullable().default(null),
@@ -215,9 +216,71 @@ export const ReportQuery = z
       .default(Math.floor(new Date().getMonth() / 3) + 1),
     page: z.coerce.number().int().min(1).max(10000).default(1),
     contactId: z.string().uuid().optional(),
+    search: z.string().trim().max(200).optional(),
+    status: z.enum(["potential", "pending", "closed", "canceled"]).optional(),
+    transactionType: RevenueSchema.shape.transactionType.optional(),
+    sort: z
+      .enum(["recent", "closing-asc", "closing-desc", "net-desc", "net-asc"])
+      .optional(),
+    ledgerFrom: DateOnly.optional(),
+    ledgerTo: DateOnly.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (f) => !f.ledgerFrom || !f.ledgerTo || f.ledgerFrom <= f.ledgerTo,
+    "Choose an end date on or after the start date.",
+  );
 export type ReportFilter = z.infer<typeof ReportQuery>;
+/** Apply ledger-only filters to already-authorized records. Summary calculations are unchanged. */
+export function filterGrowthLedger(
+  rows: GrowthRecord<RevenueInput>[],
+  f: ReportFilter,
+  period: { start: string; end: string },
+) {
+  const term = (f.search ?? "").toLocaleLowerCase();
+  const date = (r: GrowthRecord<RevenueInput>) =>
+    r.payload.status === "closed"
+      ? r.payload.actualCloseDate
+      : r.payload.expectedCloseDate;
+  const filtered = rows.filter((row) => {
+    const p = row.payload,
+      d = date(row);
+    return (
+      (!f.contactId || p.contactId === f.contactId) &&
+      (!d || (d >= period.start && d < period.end)) &&
+      (!f.status || p.status === f.status) &&
+      (!f.transactionType || p.transactionType === f.transactionType) &&
+      (!term ||
+        `${p.reference} ${p.propertyAddress}`
+          .toLocaleLowerCase()
+          .includes(term)) &&
+      (!f.ledgerFrom || (!!d && d >= f.ledgerFrom)) &&
+      (!f.ledgerTo || (!!d && d <= f.ledgerTo))
+    );
+  });
+  if (f.sort && f.sort !== "recent") {
+    const net = f.sort.startsWith("net-")
+      ? new Map(
+          filtered.map((r) => [r.id, calculateCommission(r.payload).netCents]),
+        )
+      : null;
+    filtered.sort((a, b) => {
+      const da = date(a),
+        db = date(b);
+      if (!net && (!da || !db))
+        return da ? -1 : db ? 1 : a.id.localeCompare(b.id);
+      const difference = net
+        ? net.get(a.id)! - net.get(b.id)!
+        : da!.localeCompare(db!);
+      return (
+        difference * (f.sort!.endsWith("desc") ? -1 : 1) ||
+        a.id.localeCompare(b.id)
+      );
+    });
+  }
+  return filtered;
+}
+
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -267,7 +330,9 @@ export function growthReport(
   }));
   let annualGrossCents = 0,
     annualNetCents = 0,
-    annualClosings = 0;
+    annualClosings = 0,
+    annualSalesVolumeCents = 0,
+    annualUnvaluedSales = 0;
   for (const row of rows) {
     const r = RevenueSchema.parse(row.payload),
       c = calculateCommissionUnchecked(r);
@@ -276,6 +341,12 @@ export function growthReport(
         annualGrossCents += c.grossCents;
         annualNetCents += c.netCents;
         annualClosings++;
+        if (
+          ["buyer", "seller", "commercial-sale"].includes(r.transactionType)
+        ) {
+          annualSalesVolumeCents += r.salePriceCents ?? 0;
+          if (r.salePriceCents === null) annualUnvaluedSales++;
+        }
         const m = months[Number(r.actualCloseDate.slice(5, 7)) - 1];
         m.grossCents += c.grossCents;
         m.netCents += c.netCents;
@@ -316,6 +387,8 @@ export function growthReport(
       annualGrossCents,
       annualNetCents,
       annualClosings,
+      annualSalesVolumeCents,
+      annualUnvaluedSales,
       ...months.flatMap((m) => [m.grossCents, m.netCents, m.closings]),
     ].every(Number.isSafeInteger)
   )
@@ -323,16 +396,7 @@ export function growthReport(
   const annualEarnedCents =
       goal?.payload.incomeBasis === "gross" ? annualGrossCents : annualNetCents,
     target = goal?.payload.incomeTargetCents ?? 0;
-  const filtered = rows.filter(
-    (row) =>
-      (!f.contactId || row.payload.contactId === f.contactId) &&
-      (within(
-        row.payload.status === "closed"
-          ? row.payload.actualCloseDate
-          : row.payload.expectedCloseDate,
-      ) ||
-        (!row.payload.expectedCloseDate && !row.payload.actualCloseDate)),
-  );
+  const filtered = filterGrowthLedger(rows, f, { start, end });
   const journey = growthJourney(
     rows.map((row) => {
       const c = calculateCommissionUnchecked(row.payload);
@@ -371,6 +435,23 @@ export function growthReport(
       grossCents: annualGrossCents,
       netCents: annualNetCents,
       closings: annualClosings,
+      salesVolumeCents: annualSalesVolumeCents,
+      unvaluedSales: annualUnvaluedSales,
+      salesVolumeProgress:
+        (goal?.payload.salesVolumeTargetCents ?? 0) > 0
+          ? Math.min(
+              100,
+              (annualSalesVolumeCents / goal!.payload.salesVolumeTargetCents!) *
+                100,
+            )
+          : null,
+      remainingSalesVolumeCents:
+        (goal?.payload.salesVolumeTargetCents ?? 0) > 0
+          ? Math.max(
+              0,
+              goal!.payload.salesVolumeTargetCents! - annualSalesVolumeCents,
+            )
+          : null,
       progress:
         target > 0 ? Math.min(100, (annualEarnedCents / target) * 100) : null,
       remainingCents: Math.max(0, target - annualEarnedCents),
@@ -547,6 +628,10 @@ export function goalPlanning(goal: GoalInput) {
     netPerClosingCents: plan.netPerClosingCents,
     basisPerClosingCents,
     annualClosingsRequired: closings,
+    annualVolumeClosingsRequired:
+      (goal.salesVolumeTargetCents ?? 0) > 0 && p.averageValueCents > 0
+        ? Math.ceil(goal.salesVolumeTargetCents! / p.averageValueCents)
+        : null,
     averageMonthlyClosings: closings === null ? null : closings / 12,
     averageMonthlyIncomeCents: Math.round(goal.incomeTargetCents / 12),
   };

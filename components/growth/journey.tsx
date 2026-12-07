@@ -1,35 +1,25 @@
 "use client";
 import Image from "next/image";
+import { useFinancialMoney } from "@/lib/hooks/use-financial-privacy";
+import { PerformanceChart } from "./performance-chart";
 import { useEffect, useState } from "react";
 import type { growthReport } from "@/lib/growth/model";
 type Report = ReturnType<typeof growthReport>;
-const money = (v: number) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(v / 100);
 export function GrowthHero() {
   return (
-    <section className="grid overflow-hidden rounded-3xl bg-ivory shadow-sm md:grid-cols-[1.15fr_1fr]">
-      <div className="flex flex-col justify-center px-6 py-7 md:px-8">
-        <p className="text-xs font-semibold uppercase tracking-widest text-rose-gold-deep">
-          Goals & Performance
-        </p>
-        <h1 className="mt-3 font-serif text-3xl text-ink md:text-4xl">
-          Your Growth Journey
-        </h1>
-        <p className="mt-2 text-base text-taupe">
-          Every milestone brings you closer to your vision.
-        </p>
+    <section className="growth-hero">
+      <div className="growth-hero-copy">
+        <p>Goals & Performance</p>
+        <h1>Your Growth Journey</h1>
+        <span>Every milestone brings you closer to your vision.</span>
       </div>
-      <div className="relative h-36 md:h-48">
+      <div className="growth-hero-image">
         <Image
-          src="/brand/heroes/campaign-library-interior.png"
-          alt="Natural light and greenery in a refined coastal interior"
+          src="/brand/heroes/notes-botanical-office.png"
+          alt=""
           fill
-          sizes="(max-width: 768px) 100vw, 50vw"
-          className="object-cover object-[65%_center]"
+          sizes="(max-width: 640px) 100vw, 60vw"
+          quality={80}
           priority
         />
       </div>
@@ -107,6 +97,7 @@ export function JourneyOverview({
   onPersonalize: () => void;
   canEdit: boolean;
 }) {
+  const money = useFinancialMoney();
   const goal = data.goal?.payload,
     j = data.journey,
     target = goal?.incomeTargetCents ?? 0,
@@ -119,9 +110,9 @@ export function JourneyOverview({
   return (
     <section
       aria-label="Annual growth progress"
-      className="grid gap-5 rounded-3xl border border-outline-variant/20 bg-ivory p-5 shadow-sm lg:grid-cols-[auto_1fr] md:p-7"
+      className="growth-annual-centerpiece"
     >
-      <div className="relative mx-auto h-44 w-44 self-center">
+      <div className="growth-annual-ring">
         <svg
           viewBox="0 0 120 120"
           className="h-full w-full -rotate-90"
@@ -137,7 +128,7 @@ export function JourneyOverview({
             cy="60"
             r="48"
             fill="none"
-            stroke="#F3EBE0"
+            stroke="var(--workspace-soft,#F3EBE0)"
             strokeWidth="7"
           />
           <circle
@@ -145,7 +136,7 @@ export function JourneyOverview({
             cy="60"
             r="48"
             fill="none"
-            stroke="#A67C5B"
+            stroke="var(--workspace-chart,#9A7B4F)"
             strokeWidth="7"
             strokeLinecap="round"
             strokeDasharray={circ}
@@ -167,7 +158,7 @@ export function JourneyOverview({
             <p className="text-sm text-taupe">
               Actual {goal?.incomeBasis ?? "net"} commission earned
             </p>
-            <h2 className="mt-1 font-serif text-3xl">
+            <h2 className="growth-annual-earned">
               {money(earned)}{" "}
               <span className="text-lg text-taupe">
                 {target > 0 ? `of ${money(target)}` : "· set your annual goal"}
@@ -182,7 +173,7 @@ export function JourneyOverview({
             Revisit my plan
           </button>
         </div>
-        <div className="mt-5 grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <div className="growth-annual-metrics mt-5 grid grid-cols-2 gap-4 xl:grid-cols-4">
           {[
             [
               "Income still to go",
@@ -198,14 +189,41 @@ export function JourneyOverview({
               "Completed closings",
               `${data.annual.closings}${goal ? ` / ${goal.closingTarget}` : ""}`,
             ],
-            ["Period sales volume", money(data.totals.salesVolumeCents)],
+            ["Annual sales volume", money(data.annual.salesVolumeCents)],
           ].map(([title, value]) => (
-            <div key={title}>
+            <div key={title} data-growth-metric={title}>
               <p className="text-sm text-taupe">{title}</p>
               <p className="mt-1 break-words font-serif text-xl">{value}</p>
             </div>
           ))}
         </div>
+        {(goal?.salesVolumeTargetCents ?? 0) > 0 && (
+          <div className="mt-4 text-sm">
+            <p>
+              Sales volume goal {money(goal!.salesVolumeTargetCents!)} ·{" "}
+              {money(data.annual.remainingSalesVolumeCents ?? 0)} remaining
+            </p>
+            <div
+              role="progressbar"
+              aria-label="Annual sales volume goal"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={data.annual.salesVolumeProgress ?? 0}
+              className="mt-2 h-2 overflow-hidden rounded-full bg-champagne"
+            >
+              <div
+                className="h-full bg-bronze"
+                style={{ width: `${data.annual.salesVolumeProgress ?? 0}%` }}
+              />
+            </div>
+          </div>
+        )}
+        {data.annual.unvaluedSales > 0 && (
+          <p className="mt-2 text-sm text-taupe">
+            {data.annual.unvaluedSales} confirmed sale(s) have no recorded
+            value; they are not estimated into sales volume.
+          </p>
+        )}
         <p className="mt-3 text-xs text-taupe">
           {j.closingEstimateSource
             ? `Closing estimate uses ${j.closingEstimateSource}. `
@@ -213,20 +231,25 @@ export function JourneyOverview({
           Estimates are not earned or received income.
         </p>
         <div
-          className="mt-5 flex flex-wrap gap-2"
+          className="growth-milestone-track"
           aria-label="Annual goal milestones"
         >
           {j.milestones.map((m) => (
             <span
               key={m.percent}
-              className={`rounded-full px-3 py-1.5 text-sm ${m.achieved ? "bg-champagne font-medium text-ink" : "bg-white text-taupe"}`}
+              className={`growth-milestone ${m.achieved ? "growth-milestone--achieved" : ""}`}
+              style={
+                {
+                  "--milestone-fill": `${Math.min(100, Math.max(0, ((percent ?? 0) - (m.percent - 25)) * 4))}%`,
+                } as import("react").CSSProperties
+              }
             >
               {m.achieved ? "✓ " : ""}
               {m.percent}% {m.achieved ? "achieved" : "milestone"}
             </span>
           ))}
         </div>
-        <p className="mt-3 text-sm text-ink">
+        <p className="growth-next-milestone">
           {!target
             ? "Personalize your plan to choose your next milestone."
             : j.nextMilestone
@@ -240,10 +263,13 @@ export function JourneyOverview({
 export function JourneyDetails({
   data,
   onReview,
+  contactNames = {},
 }: {
   data: Report;
+  contactNames?: Record<string, string>;
   onReview: (id: string) => void;
 }) {
+  const money = useFinancialMoney();
   const j = data.journey,
     max = Math.max(
       1,
@@ -258,7 +284,7 @@ export function JourneyDetails({
   }[j.pace.status];
   return (
     <div className="grid gap-5 lg:grid-cols-2">
-      <section className="rounded-2xl bg-white p-6 shadow-sm">
+      <section className="growth-insight-card rounded-2xl bg-white p-6 shadow-sm">
         <h2 className="font-serif text-2xl">Your next milestones</h2>
         <p className="mt-3 font-medium">{pace}</p>
         {j.pace.status !== "contact_scope" && data.goal && (
@@ -318,31 +344,53 @@ export function JourneyDetails({
       <section className="rounded-2xl bg-white p-6 shadow-sm">
         <h2 className="font-serif text-2xl">On your closing horizon</h2>
         <p className="mt-2 text-sm text-taupe">
-          Upcoming estimated closings in the next 90 days. No reminders or
-          messages are sent.
+          Expected closings in the next 90 days. Dates and commission estimates
+          are not guarantees.
         </p>
         {j.upcoming.length ? (
-          <ol className="mt-4 divide-y divide-outline-variant/20">
-            {j.upcoming.map((r) => (
-              <li key={r.id} className="py-3">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-medium">{r.address}</p>
-                    <p className="mt-1 text-xs text-taupe">
-                      {r.date} ·{" "}
-                      {r.status === "pending" ? "Under contract" : "Potential"}{" "}
-                      · estimated net {money(r.netCents)}
+          <ol className="growth-closing-timeline">
+            {j.upcoming.map((r) => {
+              const date = new Date(r.date + "T12:00:00Z"),
+                days = daysUntil(r.date);
+              const contactId = data.timelineRecords.find(
+                (row) => row.id === r.id,
+              )?.payload.contactId;
+              return (
+                <li key={r.id}>
+                  <time dateTime={r.date}>
+                    <span>
+                      {date.toLocaleString("en-US", { month: "short" })}
+                    </span>
+                    <strong>{date.getUTCDate()}</strong>
+                  </time>
+                  <div className="growth-closing-description">
+                    <h3>{r.address}</h3>
+                    {contactId && contactNames[contactId] && (
+                      <p>{contactNames[contactId]}</p>
+                    )}
+                    <p>
+                      <span
+                        className={`growth-closing-status growth-closing-status--${r.status}`}
+                      >
+                        {r.status === "pending"
+                          ? "Under contract"
+                          : "Potential opportunity"}
+                      </span>{" "}
+                      ·{" "}
+                      {days === 0
+                        ? "Expected today"
+                        : `${days} ${days === 1 ? "day" : "days"} to expected closing`}
                     </p>
+                    <strong>
+                      {money(r.netCents)} <small>estimated net</small>
+                    </strong>
                   </div>
-                  <button
-                    onClick={() => onReview(r.id)}
-                    className="min-h-10 text-sm underline"
-                  >
+                  <button type="button" onClick={() => onReview(r.id)}>
                     Review
                   </button>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ol>
         ) : (
           <p className="mt-5 rounded-xl bg-ivory p-4 text-sm text-taupe">
@@ -351,72 +399,54 @@ export function JourneyDetails({
           </p>
         )}
       </section>
-      <section className="rounded-2xl bg-white p-6 shadow-sm lg:col-span-2">
-        <h2 className="font-serif text-2xl">
-          What may be ahead · {data.period.start.slice(0, 4)}
-        </h2>
-        <p className="mt-2 text-sm text-taupe">
-          Estimated net commission by expected closing month. Pending and
-          potential amounts are not earned income.
-        </p>
-        <div
-          className="mt-5 grid grid-cols-12 items-end gap-1 sm:gap-3"
-          role="img"
-          aria-label="Estimated pending and potential net by expected closing month; exact amounts below"
-        >
-          {j.expectedMonths.map((m) => (
-            <div key={m.month} className="min-w-0">
-              <div className="flex h-24 flex-col justify-end">
-                <div
-                  className="rounded-t bg-rose-gold-deep"
-                  style={{ height: `${(m.pendingNetCents / max) * 100}%` }}
-                />
-                <div
-                  className="bg-champagne"
-                  style={{ height: `${(m.potentialNetCents / max) * 100}%` }}
-                />
-              </div>
-              <p className="mt-2 text-center text-xs text-taupe">
-                {new Date(2026, m.month - 1).toLocaleString("en-US", {
-                  month: "short",
-                })}
-              </p>
-            </div>
-          ))}
-        </div>
-        {max === 1 && (
-          <p className="mt-3 text-sm text-taupe">
-            No dated estimates for this year yet.
-          </p>
-        )}
-        <details className="mt-4 text-sm">
-          <summary className="cursor-pointer underline">
-            View estimated monthly amounts
-          </summary>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr>
-                  <th>Month</th>
-                  <th>Pending estimate</th>
-                  <th>Potential estimate</th>
-                  <th>Weighted estimate</th>
-                </tr>
-              </thead>
-              <tbody>
-                {j.expectedMonths.map((m) => (
-                  <tr key={m.month}>
-                    <td>{m.month}</td>
-                    <td>{money(m.pendingNetCents)}</td>
-                    <td>{money(m.potentialNetCents)}</td>
-                    <td>{money(m.weightedNetCents)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      </section>
+      <div className="lg:col-span-2">
+        <PerformanceChart
+          title={`What may be ahead · ${data.period.start.slice(0, 4)}`}
+          description="Net estimates by expected closing month. Neither category is earned income. Probability-weighted estimates remain separate in the payment and outlook detail."
+          months={j.expectedMonths
+            .filter((m) => {
+              const d = `${data.period.start.slice(0, 4)}-${String(m.month).padStart(2, "0")}-01`;
+              return d >= data.period.start && d < data.period.end;
+            })
+            .map((m) => m.month)}
+          series={[
+            {
+              label: "Pending net estimate",
+              values: j.expectedMonths
+                .filter((m) => {
+                  const d = `${data.period.start.slice(0, 4)}-${String(m.month).padStart(2, "0")}-01`;
+                  return d >= data.period.start && d < data.period.end;
+                })
+                .map((m) => m.pendingNetCents),
+              color: "var(--growth-chart-primary)",
+            },
+            {
+              label: "Potential net estimate",
+              values: j.expectedMonths
+                .filter((m) => {
+                  const d = `${data.period.start.slice(0, 4)}-${String(m.month).padStart(2, "0")}-01`;
+                  return d >= data.period.start && d < data.period.end;
+                })
+                .map((m) => m.potentialNetCents),
+              color: "var(--growth-chart-secondary)",
+            },
+          ]}
+          emptyMessage="No dated estimates in this period yet. Add an expected closing date to a potential or under-contract transaction."
+        />
+      </div>
     </div>
+  );
+}
+
+function daysUntil(value: string) {
+  const [y, m, d] = value.split("-").map(Number),
+    now = new Date();
+  return Math.max(
+    0,
+    Math.round(
+      (Date.UTC(y, m - 1, d) -
+        Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) /
+        86400000,
+    ),
   );
 }

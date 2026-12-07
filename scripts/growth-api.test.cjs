@@ -112,6 +112,10 @@ const assert = require("node:assert/strict"),
     (await routes.save(save(base, {}, { origin: "https://evil.test" })))
       .status === 403,
   );
+  const scopedExport = await routes.export(get("year=2026&status=potential"));
+  ok(scopedExport.status === 200);
+  ok(!(await scopedExport.text()).includes("Synthetic 123 Ocean"));
+  ok((await routes.get(get("year=2026&ledgerFrom=2026-02-30"))).status === 400);
   eligible = false;
   ok((await routes.save(save(base))).status === 403);
   eligible = true;

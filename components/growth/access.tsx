@@ -76,7 +76,7 @@ export function GrowthContactLink({ contactId }: { contactId: string }) {
   const enabled = useGrowthEnabled();
   return enabled ? (
     <a
-      href={`/dashboard/goals?contactId=${contactId}&record=1}`}
+      href={`/dashboard/goals?contactId=${contactId}&record=1`}
       className="inline-flex min-h-10 items-center rounded-full border border-outline-variant/30 bg-white px-3 text-sm text-rose-gold-deep"
     >
       Record commission →

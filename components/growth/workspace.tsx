@@ -1,6 +1,18 @@
 "use client";
 import Link from "next/link";
 import {
+  useFinancialPrivacy,
+  useFinancialMoney,
+} from "@/lib/hooks/use-financial-privacy";
+import { FinancialPrivacyToggle } from "./privacy-toggle";
+import { PerformanceChart } from "./performance-chart";
+import {
+  CommissionLedger,
+  EMPTY_LEDGER,
+  type LedgerFilters,
+} from "./commission-ledger";
+import "./growth.css";
+import {
   GrowthHero,
   GoalInvitation,
   JourneyOverview,
@@ -24,7 +36,7 @@ import {
   type growthReport,
 } from "@/lib/growth/model";
 import { useGrowthEnabled } from "./access";
-const money = (v: number) =>
+const actualMoney = (v: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     v / 100,
   );
@@ -100,6 +112,7 @@ function useReport(owner: string | undefined, query: string, enabled = true) {
   };
 }
 export function GrowthDashboardCard() {
+  const money = useFinancialMoney();
   const { user } = useUser(),
     enabled = useGrowthEnabled();
   const [period, setPeriod] = useState<"month" | "quarter" | "year">("year");
@@ -113,7 +126,7 @@ export function GrowthDashboardCard() {
   return (
     <section
       aria-label="Your Growth Journey"
-      className="my-5 rounded-2xl border border-outline-variant/20 bg-ivory p-5 shadow-sm"
+      className="growth-dashboard my-5 rounded-2xl border border-outline-variant/20 bg-ivory p-5 shadow-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -128,6 +141,9 @@ export function GrowthDashboardCard() {
         >
           Goals & Performance →
         </a>
+      </div>
+      <div className="growth-dashboard-privacy">
+        <FinancialPrivacyToggle />
       </div>
       <label className="mt-3 inline-flex items-center gap-2 text-sm text-taupe">
         View
@@ -256,6 +272,14 @@ export function GrowthWorkspace() {
   return <OwnedWorkspace key={user?.id ?? "signed-out"} owner={user?.id} />;
 }
 function OwnedWorkspace({ owner }: { owner: string | undefined }) {
+  const money = useFinancialMoney();
+  const [financialHidden] = useFinancialPrivacy();
+  const [ledger, L] = useState<LedgerFilters>(EMPTY_LEDGER);
+  const [search, Search] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => Search(ledger.search), 250);
+    return () => clearTimeout(timer);
+  }, [ledger.search]);
   const params = useSearchParams(),
     contactId = params.get("contactId") || "",
     now = new Date();
@@ -272,6 +296,9 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
     quarter: String(quarter),
     page: String(page),
     ...(contactId ? { contactId } : {}),
+    ...Object.fromEntries(
+      Object.entries({ ...ledger, search }).filter(([, v]) => v !== ""),
+    ),
   }).toString();
   const { data, error, loading, refresh } = useReport(owner, query),
     [editing, E] = useState<GrowthRecord<RevenueInput> | "new" | null>(() =>
@@ -288,6 +315,25 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
       P(data.goal.payload.planning.preferredPeriod);
     }
   }, [data?.goal?.id, data?.goal?.payload.planning, owner, year]);
+  const relatedIds = [
+    ...new Set(
+      [...(data?.records ?? []), ...(data?.timelineRecords ?? [])]
+        .map((r) => r.payload.contactId)
+        .filter((id): id is string => !!id),
+    ),
+  ].slice(0, 50);
+  const related = useContactDirectory(
+    "",
+    "",
+    relatedIds,
+    relatedIds.length > 0,
+  );
+  const contactNames = Object.fromEntries(
+    related.contacts.map((c) => [
+      c.id,
+      `${c.first_name} ${c.last_name ?? ""}`.trim(),
+    ]),
+  );
   const change = (fn: () => void) => {
     if (editing || goalEdit) {
       if (
@@ -326,25 +372,13 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
     }
   }
   return (
-    <main className="space-y-5 p-4 md:p-7">
+    <main className="growth-workspace space-y-5 p-4 md:p-7">
       <GrowthHero />
-      <header className="rounded-2xl bg-ivory p-5 shadow-sm md:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="font-serif text-xl">Your plan, at a glance</h2>
-            <p className="mt-1 text-sm text-taupe">
-              Choose a period, revisit your goals or record your next
-              transaction.
-            </p>
-          </div>
-          <Link
-            href="/dashboard"
-            className="text-sm text-rose-gold-deep underline"
-          >
-            Back to Dashboard
-          </Link>
-        </div>
-        <div className="mt-5 flex flex-wrap items-end gap-3">
+      <header className="growth-toolbar" aria-label="Growth workspace controls">
+        <Link href="/dashboard" className="growth-back-link">
+          ← Dashboard
+        </Link>
+        <div className="growth-toolbar-controls">
           <label className="flex flex-col text-sm">
             Year
             <input
@@ -409,14 +443,15 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
           <button
             disabled={!data?.canEdit}
             onClick={() => G(true)}
+            aria-label="Personalize goals"
             className="min-h-11 rounded-full border border-outline-variant/30 bg-white px-4 text-sm disabled:opacity-50"
           >
-            Personalize goals
+            Edit goals
           </button>
           <button
             disabled={!data?.canEdit}
             onClick={() => E("new")}
-            className="min-h-11 rounded-full bg-rose-gold-deep px-4 text-sm font-semibold text-white disabled:opacity-50"
+            className="growth-record-primary min-h-11 rounded-full bg-rose-gold-deep px-4 text-sm font-semibold text-white disabled:opacity-50"
           >
             Record transaction
           </button>
@@ -427,6 +462,7 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
           >
             {exporting ? "Preparing…" : "Export commissions"}
           </button>
+          <FinancialPrivacyToggle />
         </div>
         {contactId && (
           <p className="mt-3 text-sm">
@@ -471,13 +507,8 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
             canEdit={data.canEdit}
             onPersonalize={() => G(true)}
           />
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="growth-financial-outlook">
             {[
-              [
-                "Gross earned",
-                data.totals.grossEarnedCents,
-                "Confirmed closings in this period",
-              ],
               [
                 "Net earned",
                 data.totals.netEarnedCents,
@@ -493,6 +524,16 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
                 data.totals.potentialNetCents,
                 "Prospect net estimates; not earned",
               ],
+              [
+                "Received commissions",
+                data.totals.receivedCents,
+                "Payments on this period’s confirmed closings",
+              ],
+              [
+                "Earned · awaiting payment",
+                data.totals.earnedAwaitingPaymentCents,
+                "Confirmed earnings still to be received",
+              ],
             ].map(([title, value, detail]) => (
               <article
                 key={title}
@@ -506,13 +547,36 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
               </article>
             ))}
           </div>
+          <div className="growth-combined-outlook">
+            <div>
+              <span>Earned + estimated outlook</span>
+              <strong>
+                {Number.isSafeInteger(
+                  data.totals.netEarnedCents +
+                    data.totals.pendingNetCents +
+                    data.totals.potentialNetCents,
+                )
+                  ? money(
+                      data.totals.netEarnedCents +
+                        data.totals.pendingNetCents +
+                        data.totals.potentialNetCents,
+                    )
+                  : "Not available"}
+              </strong>
+            </div>
+            <p>
+              Net earned plus pending and potential estimates. Estimates are not
+              guaranteed income. Received payments are already part of earned
+              income and are not added again.
+            </p>
+          </div>
           <details className="rounded-2xl bg-white p-5 text-sm shadow-sm">
             <summary className="cursor-pointer font-medium">
               Payments & estimated outlook
             </summary>
             <dl className="mt-4 grid gap-4 sm:grid-cols-3">
               {[
-                ["Payments received", data.totals.receivedCents],
+                ["Gross earned", data.totals.grossEarnedCents],
                 [
                   "Earned, awaiting payment",
                   data.totals.earnedAwaitingPaymentCents,
@@ -540,9 +604,25 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
               volume.
             </p>
           </details>
-          <MonthlyChart months={data.months} year={year} />
+          <MonthlyChart
+            months={data.months.filter(
+              (m) =>
+                period === "year" ||
+                (period === "month"
+                  ? m.month === month
+                  : Math.ceil(m.month / 3) === quarter),
+            )}
+            year={year}
+            target={
+              data.goal
+                ? Math.round(data.goal.payload.incomeTargetCents / 12)
+                : undefined
+            }
+            targetLabel={`Monthly ${data.goal?.payload.incomeBasis ?? "net"} goal guide`}
+          />
           <JourneyDetails
             data={data}
+            contactNames={contactNames}
             onReview={(id) => {
               if (!data.canEdit) return;
               const row =
@@ -557,92 +637,15 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
               }
             }}
           />
-          <section className="rounded-2xl bg-white p-5 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-serif text-2xl">
-                Transactions & commissions
-              </h2>
-              <span className="text-sm text-taupe">
-                {data.recordCount} matching records
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-taupe">
-              References identify distinct transactions. Closing a Pipeline
-              stage never confirms income or payment automatically.
-            </p>
-            {!data.records.length ? (
-              <p className="py-8 text-center text-taupe">
-                No recorded transactions in this view. Add your first
-                transaction to begin.
-              </p>
-            ) : (
-              <div className="mt-4 divide-y divide-outline-variant/15">
-                {data.records.map((row) => {
-                  const c = calculateCommission(row.payload);
-                  return (
-                    <article
-                      key={row.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-4"
-                    >
-                      <div className="min-w-0">
-                        <h3 className="break-words font-semibold">
-                          {row.payload.reference}
-                        </h3>
-                        <p className="break-words text-sm text-taupe">
-                          {row.payload.propertyAddress} ·{" "}
-                          {row.payload.transactionType} · {row.payload.status}
-                        </p>
-                        <p className="text-sm">
-                          Net {money(c.netCents)} · {row.payload.paymentStatus}{" "}
-                          ·{" "}
-                          {row.payload.actualCloseDate ??
-                            row.payload.expectedCloseDate ??
-                            "Closing date needed"}
-                        </p>
-                        {row.payload.contactId && (
-                          <Link
-                            href={`/dashboard/contacts/${row.payload.contactId}`}
-                            className="text-sm text-rose-gold-deep underline"
-                          >
-                            Open contact
-                          </Link>
-                        )}
-                      </div>
-                      <button
-                        disabled={!data.canEdit}
-                        onClick={() => E(row)}
-                        className="rounded-full border border-outline-variant/30 px-4 py-2 text-sm disabled:opacity-50"
-                      >
-                        Review transaction
-                      </button>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-            {data.pages > 1 && (
-              <nav
-                aria-label="Commission records pages"
-                className="mt-4 flex items-center justify-between text-sm"
-              >
-                <button
-                  disabled={data.page <= 1}
-                  onClick={() => Page(data.page - 1)}
-                >
-                  Previous
-                </button>
-                <span>
-                  {data.page} / {data.pages}
-                </span>
-                <button
-                  disabled={data.page >= data.pages}
-                  onClick={() => Page(data.page + 1)}
-                >
-                  Next
-                </button>
-              </nav>
-            )}
-          </section>
+          <CommissionLedger
+            data={data}
+            filters={ledger}
+            onChange={(next) => change(() => L(next))}
+            onReview={E}
+            onPage={Page}
+            contactNames={contactNames}
+          />
+
           <details className="rounded-2xl bg-white p-5 shadow-sm">
             <summary className="cursor-pointer font-serif text-xl">
               Explore another planning scenario
@@ -665,9 +668,14 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
                 Your recorded facts & definitions
               </summary>
               <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-taupe">
-                {data.insightFacts.map((f) => (
-                  <li key={f}>{f}</li>
-                ))}
+                {financialHidden ? (
+                  <li>
+                    Financial facts are temporarily hidden. Use the eye control
+                    to show them.
+                  </li>
+                ) : (
+                  data.insightFacts.map((f) => <li key={f}>{f}</li>)
+                )}
               </ul>
             </details>
             {data.aiAvailable ? (
@@ -677,7 +685,7 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
                     mode: "overlay",
                     tool: "assistant",
                     task: "next_best_action",
-                    brief: `Review these authorized, recorded MyARI growth facts and suggest a practical plan. Treat projections as estimates, never as guaranteed or earned income. Use authorized CRM tools to retrieve actual active opportunities if available. Do not invent clients, rates or opportunities and do not create or send anything. Reporting year ${year}. Goal: ${data.goal ? money(data.goal.payload.incomeTargetCents) : "not set"}. Estimated additional closings: ${data.journey.estimatedAdditionalClosings ?? "not enough recorded assumptions"}. Upcoming transactions (estimates only): ${data.journey.upcoming.map((r) => `${r.reference}, ${r.date}, ${r.status}`).join("; ") || "none recorded"}. Facts: ${data.insightFacts.join(" ")}`,
+                    brief: `Review these authorized, recorded MyARI growth facts and suggest a practical plan. Treat projections as estimates, never as guaranteed or earned income. Use authorized CRM tools to retrieve actual active opportunities if available. Do not invent clients, rates or opportunities and do not create or send anything. Reporting year ${year}. Goal: ${data.goal ? actualMoney(data.goal.payload.incomeTargetCents) : "not set"}. Estimated additional closings: ${data.journey.estimatedAdditionalClosings ?? "not enough recorded assumptions"}. Upcoming transactions (estimates only): ${data.journey.upcoming.map((r) => `${r.reference}, ${r.date}, ${r.status}`).join("; ") || "none recorded"}. Facts: ${data.insightFacts.join(" ")}`,
                   })
                 }
                 className="mt-4 rounded-full bg-rose-gold-deep px-4 py-2 text-sm font-semibold text-white"
@@ -731,77 +739,36 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
 function MonthlyChart({
   months,
   year,
+  target,
+  targetLabel,
 }: {
   months: Report["months"];
   year: number;
+  target?: number;
+  targetLabel?: string;
 }) {
-  const max = Math.max(1, ...months.flatMap((m) => [m.grossCents, m.netCents]));
   return (
-    <section className="rounded-2xl bg-white p-6 shadow-sm">
-      <h2 className="font-serif text-2xl">Monthly performance · {year}</h2>
-      <p className="mt-2 text-sm text-taupe">
-        Workspace earned commissions by actual confirmed closing month.
-        Champagne: gross. Bronze: net.
-      </p>
-      {months.every((m) => m.grossCents === 0) && (
-        <p className="mt-4 rounded-xl bg-ivory p-4 text-sm text-taupe">
-          Your first confirmed closing will begin this chart. Pending and
-          potential estimates appear separately below.
-        </p>
-      )}
-      <div
-        className="mt-5 grid h-40 grid-cols-12 items-end gap-1 sm:gap-3"
-        role="img"
-        aria-label="Monthly earned gross and net commissions; exact values in the table below"
-      >
-        {months.map((m) => (
-          <div key={m.month} className="flex h-full flex-col justify-end gap-2">
-            <div className="flex h-32 items-end justify-center gap-0.5">
-              <div
-                className="w-2/5 rounded-t bg-champagne"
-                style={{ height: `${(m.grossCents / max) * 100}%` }}
-              />
-              <div
-                className="w-2/5 rounded-t bg-rose-gold-deep"
-                style={{ height: `${(m.netCents / max) * 100}%` }}
-              />
-            </div>
-            <span className="text-center text-xs text-taupe">
-              {new Date(2026, m.month - 1, 1).toLocaleString("en-US", {
-                month: "short",
-              })}
-            </span>
-          </div>
-        ))}
-      </div>
-      <details className="mt-4 text-sm">
-        <summary className="cursor-pointer text-rose-gold-deep underline">
-          View exact monthly totals
-        </summary>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr>
-                <th>Month</th>
-                <th>Gross earned</th>
-                <th>Net earned</th>
-                <th>Closings</th>
-              </tr>
-            </thead>
-            <tbody>
-              {months.map((m) => (
-                <tr key={m.month}>
-                  <td>{m.month}</td>
-                  <td>{money(m.grossCents)}</td>
-                  <td>{money(m.netCents)}</td>
-                  <td>{m.closings}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
-    </section>
+    <PerformanceChart
+      title={`Monthly performance · ${year}`}
+      description="Confirmed earnings by actual closing month. Estimates are shown separately."
+      months={months.map((m) => m.month)}
+      series={[
+        {
+          label: "Gross earned",
+          pattern: true,
+          values: months.map((m) => m.grossCents),
+          color: "var(--growth-chart-secondary)",
+        },
+        {
+          label: "Net earned",
+          values: months.map((m) => m.netCents),
+          color: "var(--growth-chart-primary)",
+        },
+      ]}
+      target={target}
+      targetLabel={targetLabel}
+      emptyMessage="Your first confirmed closing will begin this chart. Pending and potential opportunities remain separate estimates."
+    />
   );
 }
 function Field({
@@ -819,12 +786,20 @@ function Field({
   help?: string;
   required?: boolean;
 }) {
+  const [hidden] = useFinancialPrivacy();
+  const concealed =
+    hidden &&
+    type !== "date" &&
+    /(USD|%|income|commission|expense|fee|value|price|amount|split|deduction)/i.test(
+      label,
+    );
   return (
     <label className="block min-w-0 text-sm font-medium text-ink">
       {label}
       <input
         aria-label={label}
-        type={type}
+        type={concealed ? "password" : type}
+        autoComplete={concealed ? "off" : undefined}
         inputMode={/(USD|%|closing goal)/i.test(label) ? "decimal" : undefined}
         required={required}
         value={value}
@@ -934,10 +909,14 @@ function GoalEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const money = useFinancialMoney();
   const [id] = useState(() => row?.id ?? crypto.randomUUID()),
     [target, T] = useState(display(row?.payload.incomeTargetCents ?? null)),
     [basis, B] = useState<"gross" | "net">(row?.payload.incomeBasis ?? "net"),
     [closings, C] = useState(row ? String(row.payload.closingTarget) : ""),
+    [volume, Volume] = useState(
+      display(row?.payload.salesVolumeTargetCents ?? null),
+    ),
     [dirty, D] = useState(false),
     [averageValue, AV] = useState(
       display(row?.payload.planning?.averageValueCents ?? null),
@@ -970,6 +949,9 @@ function GoalEditor({
         incomeTargetCents: target ? decimal(target, "income goal") : 0,
         incomeBasis: basis,
         closingTarget: closings ? Number(closings) : 0,
+        salesVolumeTargetCents: volume
+          ? decimal(volume, "sales volume goal")
+          : null,
         planning: planning(),
       }),
     );
@@ -990,6 +972,7 @@ function GoalEditor({
   };
   return (
     <Modal
+      className="growth-goal-dialog"
       open
       title={
         row
@@ -1010,6 +993,9 @@ function GoalEditor({
               incomeTargetCents: decimal(target, "annual commission goal"),
               incomeBasis: basis,
               closingTarget: Number(closings),
+              salesVolumeTargetCents: volume
+                ? decimal(volume, "sales volume goal")
+                : null,
               planning: planning(),
             });
             if (closings.trim() === "") throw Error("Enter your closing goal.");
@@ -1052,6 +1038,15 @@ function GoalEditor({
               C(v);
               D(true);
             }}
+          />
+          <Field
+            label="Annual sales volume goal (USD)"
+            value={volume}
+            onChange={(v) => {
+              Volume(v);
+              D(true);
+            }}
+            help="Optional. Tracks recorded buyer, seller and commercial-sale values, separately from commission income."
           />
           <section className="border-t border-outline-variant/20 pt-4">
             <h3 className="font-serif text-xl">
@@ -1123,6 +1118,13 @@ function GoalEditor({
                     ? "Review your assumptions: expected commission must exceed expenses."
                     : `About ${forecast.annualClosingsRequired} annual closings · ${forecast.averageMonthlyClosings!.toFixed(1)} closings/month on average.`}
                 </p>
+                {forecast.annualVolumeClosingsRequired !== null && (
+                  <p className="mt-2 text-sm">
+                    Your sales volume goal needs approximately{" "}
+                    {forecast.annualVolumeClosingsRequired} sales at the average
+                    value you entered. This is separate from the income target.
+                  </p>
+                )}
                 <p className="mt-2 text-sm">
                   Average monthly income target{" "}
                   {money(forecast.averageMonthlyIncomeCents)}. Planning
@@ -1231,6 +1233,7 @@ function RevenueEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const money = useFinancialMoney();
   const [id] = useState(() => row?.id ?? crypto.randomUUID()),
     [f, F] = useState(() => draftFrom(row?.payload ?? null, initialContactId)),
     [dirty, D] = useState(false),
@@ -1374,6 +1377,7 @@ function RevenueEditor({
       open
       onClose={close}
       title={row ? "Review transaction & commission" : "Record a transaction"}
+      className="growth-transaction-drawer"
       description="Only an explicitly confirmed closing counts as earned. No campaigns or messages are started."
       size="xl"
     >
@@ -1724,6 +1728,7 @@ function PlanningCalculator({
   goal: number;
   earned: number;
 }) {
+  const money = useFinancialMoney();
   const [f, F] = useState({
       target: display(goal),
       price: "",

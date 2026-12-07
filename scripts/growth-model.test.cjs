@@ -170,6 +170,84 @@ const csv = m.revenueCsv([row(21, { ...base, reference: "=SUM(A1:A2)" })]);
 ok(csv.includes("'=SUM(A1:A2)"));
 ok(csv.includes("Gross USD"));
 ok(m.growthReport([], null, filter).annual.progress === null);
+// Ledger filters and exports share exactly the same read-only selection rules.
+const filteredReport = m.growthReport(
+  rows,
+  goal,
+  m.ReportQuery.parse({ year: 2026, status: "pending", search: "pending" }),
+);
+ok(
+  filteredReport.recordCount === 1 &&
+    filteredReport.records[0].payload.status === "pending",
+);
+ok(
+  JSON.stringify(filteredReport.totals) ===
+    JSON.stringify(m.growthReport(rows, goal, filter).totals),
+);
+ok(
+  filteredReport.annual.netCents ===
+    m.growthReport(rows, goal, filter).annual.netCents,
+);
+const dated = m.growthReport(
+  rows,
+  goal,
+  m.ReportQuery.parse({
+    year: 2026,
+    ledgerFrom: "2026-03-02",
+    ledgerTo: "2026-03-31",
+    sort: "closing-asc",
+  }),
+);
+ok(
+  dated.records.every(
+    (r) => r.payload.expectedCloseDate && r.payload.status !== "closed",
+  ),
+);
+ok(!dated.records.some((r) => r.payload.reference === "No date"));
+ok(
+  m.filterGrowthLedger(
+    rows,
+    m.ReportQuery.parse({ year: 2026, status: "pending" }),
+    { start: "2026-01-01", end: "2027-01-01" },
+  ).length === filteredReport.recordCount,
+);
+ok(
+  m.ReportQuery.safeParse({ ledgerFrom: "2026-12-01", ledgerTo: "2026-01-01" })
+    .success === false,
+);
+ok(m.ReportQuery.safeParse({ ledgerFrom: "2026-02-30" }).success === false);
+ok(m.ReportQuery.safeParse({ ownerId: "other" }).success === false);
+ok(
+  m.growthReport(
+    rows,
+    goal,
+    m.ReportQuery.parse({ year: 2026, search: "NO PROBABILITY" }),
+  ).recordCount === 1,
+);
+ok(
+  m.growthReport(
+    rows,
+    goal,
+    m.ReportQuery.parse({ year: 2026, transactionType: "seller" }),
+  ).recordCount === 0,
+);
+const varied = [
+  row(60, { ...base, reference: "Small synthetic", salePriceCents: 20000000 }),
+  row(61, { ...base, reference: "Large synthetic", salePriceCents: 80000000 }),
+];
+const sorted = m.growthReport(
+  varied,
+  goal,
+  m.ReportQuery.parse({ year: 2026, sort: "net-desc" }),
+);
+ok(sorted.records[0].payload.reference === "Large synthetic");
+const beforeFinancialInputs = JSON.stringify(varied);
+m.filterGrowthLedger(
+  varied,
+  m.ReportQuery.parse({ year: 2026, sort: "net-asc" }),
+  { start: "2026-01-01", end: "2027-01-01" },
+);
+ok(JSON.stringify(varied) === beforeFinancialInputs);
 console.log(
   JSON.stringify({
     result: "PASS",
