@@ -1,0 +1,37 @@
+const assert = require('node:assert/strict');
+const { fixture } = require('./campaign-audit/harness.cjs');
+const m = fixture().load('lib/marketing/pulse');
+const source=m.PULSE_SOURCES[0], now=Date.parse('2026-12-07T12:00:00Z');
+const item=(url='https://www.federalreserve.gov/newsevents/pressreleases/test.htm?utm_source=test',date='Mon, 07 Dec 2026 10:00:00 GMT')=>`<item><title><![CDATA[<b>Synthetic</b> &amp; fixture]]></title><link>${url}</link><description><![CDATA[<img src=x onerror=alert(1)>Excerpt only.]]></description><pubDate>${date}</pubDate></item>`;
+const feed=body=>`<rss><channel>${body}</channel></rss>`;
+const parsed=m.parsePublisherFeed(feed(item()+item()),source,now);
+assert.equal(parsed.length,1); assert.equal(parsed[0].title,'Synthetic & fixture'); assert.equal(parsed[0].summary,'Excerpt only.'); assert.equal(parsed[0].url,'https://www.federalreserve.gov/newsevents/pressreleases/test.htm'); assert.equal(parsed[0].coverage,'National'); assert.equal(parsed[0].publishedAt,'2026-12-07T10:00:00.000Z');
+for(const url of ['http://www.federalreserve.gov/a','https://evil.test/a','https://www.federalreserve.gov.evil.test/a','https://user:pass@www.federalreserve.gov/a','https://www.federalreserve.gov:8443/a','javascript:alert(1)','https://127.0.0.1/'])assert.throws(()=>m.parsePublisherFeed(feed(item(url)),source,now));
+for(const date of ['','not a date','Mon, 08 Dec 2030 10:00:00 GMT'])assert.throws(()=>m.parsePublisherFeed(feed(item(undefined,date)),source,now));
+assert.throws(()=>m.parsePublisherFeed('<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]>'+feed(item()),source,now));
+assert.throws(()=>m.parsePublisherFeed('x'.repeat(524289),source,now));
+assert.throws(()=>m.parsePublisherFeed('<html>Error</html>',source,now));
+const atom=`<feed><entry><title>Atom fixture</title><link href="https://www.federalreserve.gov/atom"/><published>2026-12-06T00:00:00Z</published><summary>Summary</summary></entry></feed>`;
+assert.equal(m.parsePublisherFeed(atom,source,now)[0].title,'Atom fixture');
+assert.equal(m.plainText('x'.repeat(500)).length,240);
+console.log('Marketing Pulse: 21 parser, date, sanitization, deduplication and source-isolation checks PASS (synthetic fixtures; no live fetch).');
+const fs=require('node:fs'),ts=require('typescript'),path=require('node:path');
+function route(file,mocks){const code=ts.transpileModule(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const targetModule={exports:{}};new Function('require','module','exports',code)(name=>{if(name in mocks)return mocks[name];if(name==='node:crypto')return require(name);throw Error('Unexpected boundary '+name)},targetModule,targetModule.exports);return targetModule.exports;}
+(async()=>{
+ let signedIn=false, reads=0, invalidations=0;
+ const api={apiOk:body=>({status:200,body}),apiError:(error,init)=>({status:init?.status??500,body:{error}}),withApiHandler:handler=>handler};
+ const auth={requireUserId:async()=>{if(!signedIn)throw Error('unauthorized');return 'synthetic-owner';}};
+ const server={PULSE_CACHE_TAG:'synthetic-tag',readMarketingPulse:async()=>{reads++;return {stories:[],retrievedAt:null};}};
+ const main=route('app/api/marketing/pulse/route.ts',{'@/lib/api-response':api,'@/lib/auth':auth,'@/lib/marketing/pulse-server':server});
+ await assert.rejects(main.GET(),/unauthorized/);assert.equal(reads,0);
+ signedIn=true;delete process.env.MARKETING_PULSE_ENABLED;assert.equal((await main.GET()).body.enabled,false);assert.equal(reads,0);
+ process.env.MARKETING_PULSE_ENABLED='true';assert.equal((await main.GET()).body.enabled,true);assert.equal(reads,1);
+ const cron=route('app/api/marketing/pulse/refresh/route.ts',{'@/lib/api-response':api,'@/lib/marketing/pulse-server':server,'next/cache':{revalidateTag:()=>invalidations++}});
+ const req=token=>new Request('https://synthetic.test/api/marketing/pulse/refresh',{headers:token?{authorization:token}:{}});
+ delete process.env.CRON_SECRET;assert.equal((await cron.GET(req())).status,401);
+ process.env.CRON_SECRET='synthetic-cron-only';assert.equal((await cron.GET(req('Bearer wrong'))).status,401);assert.equal(invalidations,0);
+ delete process.env.MARKETING_PULSE_ENABLED;assert.equal((await cron.GET(req('Bearer synthetic-cron-only'))).body.enabled,false);assert.equal(invalidations,0);
+ process.env.MARKETING_PULSE_ENABLED='true';assert.equal((await cron.GET(req('Bearer synthetic-cron-only'))).body.status,'refresh_requested');assert.equal(invalidations,1);
+ delete process.env.CRON_SECRET;delete process.env.MARKETING_PULSE_ENABLED;
+ console.log('Marketing Pulse authenticated/disabled/cron-denial and refresh-request boundaries PASS (synthetic only).');
+})().catch(error=>{console.error(error);process.exitCode=1;});

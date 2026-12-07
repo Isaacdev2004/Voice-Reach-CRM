@@ -25,7 +25,8 @@
       "feat/customizable-contact-pipeline": false,
       "feat/dashboard-business-studio": false,
       "fix/growth-compact-ux": false,
-      "preview/dashboard-finishing": false
+      "preview/dashboard-finishing": false,
+      "feat/marketing-pulse-refresh": false
     }
   },
   "crons": [
@@ -36,6 +37,10 @@
     {
       "path": "/api/dashboard/briefing/runner",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/marketing/pulse/refresh",
+      "schedule": "0 */4 * * *"
     }
   ],
   "functions": {
