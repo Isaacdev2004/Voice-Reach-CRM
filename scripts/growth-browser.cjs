@@ -174,7 +174,7 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
           })
         ).css) +
     "\n" +
-    fs.readFileSync("components/growth/growth.css", "utf8");
+    fs.readFileSync("components/growth/growth.css", "utf8") + "\n" + fs.readFileSync("components/branding/workspace-editorial-fonts.css", "utf8");
   let origin;
   const server = http.createServer(async (req, res) => {
     try {
@@ -187,6 +187,9 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       ) {
         res.setHeader("Content-Type", "image/png");
         return res.end(fs.readFileSync("public" + u.pathname));
+      }
+      if (["bodoni-moda-400.woff","bodoni-moda-500.woff","dm-sans-400.woff","dm-sans-500.woff"].some(name => u.pathname === "/fonts/pipeline/"+name)) {
+        res.setHeader("Content-Type", "font/woff"); return res.end(fs.readFileSync("public"+u.pathname));
       }
       if (u.pathname === "/bundle.js") {
         res.setHeader("Content-Type", "application/javascript");
@@ -319,6 +322,17 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       .first()
       .click();
     ok((await page.locator(".growth-chart-detail").count()) === 1);
+    await page.evaluate(() => document.fonts.ready);
+    const density = [];
+    for (const [width,height] of [[1440,900],[1536,864],[1920,1080]]) {
+      await page.setViewportSize({width,height});
+      await page.evaluate(() => scrollTo(0,0));
+      const m=await page.evaluate(()=>({width:innerWidth,height:innerHeight,heroHeight:document.querySelector(".growth-hero").getBoundingClientRect().height,annualHeight:document.querySelector(".growth-annual-centerpiece").getBoundingClientRect().height,financialTop:document.querySelector(".growth-financial-outlook").getBoundingClientRect().top,financialCount:document.querySelectorAll(".growth-financial-outlook article").length}));
+      ok(m.heroHeight>=105&&m.heroHeight<=120);ok(m.financialCount===6);ok(m.financialTop<height*.5);
+      density.push(m);await page.screenshot({path:shots+`/compact-${width}x${height}.png`,fullPage:true});
+    }
+    fs.writeFileSync(shots+"/compact-measurements.json",JSON.stringify(density,null,2));
+    await page.setViewportSize({width:1440,height:1050});
     await page.screenshot({ path: shots + "/desktop.png", fullPage: true });
     await page.addScriptTag({ path: require.resolve("axe-core") });
     const accessibility = await page.evaluate(async () => {
@@ -567,6 +581,38 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       .getByLabel("Preferred reporting period", { exact: true })
       .selectOption("quarter");
     ok((await page.getByRole("dialog").innerText()).includes("$7,000.00"));
+    const goalDialog=page.getByRole("dialog");
+    ok((await goalDialog.innerText()).includes("Example: $70,000"));
+    ok((await goalDialog.innerText()).includes("Example: 10 closings"));
+    ok((await goalDialog.innerText()).includes("Example: $3,500,000"));
+    const preview=goalDialog.getByRole("region",{name:"Live goal calculation"});
+    ok((await preview.innerText()).includes("$4,800,000.00"));
+    ok((await preview.innerText()).includes("$21,000.00"));
+    await goalDialog.getByRole("button",{name:"Use suggested closings",exact:true}).click();
+    ok(await page.getByLabel("Annual closing goal",{exact:true}).inputValue()==="12");
+    await page.getByLabel("Annual closing goal",{exact:true}).fill("13");
+    await page.getByLabel("Goal basis",{exact:true}).selectOption("gross");
+    ok((await preview.innerText()).includes("$10,000.00"));
+    ok((await preview.innerText()).includes("$3,600,000.00"));
+    ok(await page.getByLabel("Annual closing goal",{exact:true}).inputValue()==="13");
+    await page.getByLabel("Goal basis",{exact:true}).selectOption("net");
+    await goalDialog.getByRole("button",{name:"Use suggested closings",exact:true}).click();
+    await goalDialog.getByRole("button",{name:"Use suggested sales volume",exact:true}).click();
+    await page.getByLabel("Goal basis",{exact:true}).focus();
+    ok(await page.getByLabel("Annual sales volume goal (USD)",{exact:true}).inputValue()==="4,800,000.00");
+    await page.getByLabel("Planning commission rate (%)",{exact:true}).fill("invalid");
+    ok(await goalDialog.getByRole("region",{name:"Live goal calculation"}).count()===0);
+    await page.getByLabel("Planning commission rate (%)",{exact:true}).fill("2.5");
+    await page.setViewportSize({width:390,height:844});
+    await goalDialog.getByRole("region",{name:"Live goal calculation"}).scrollIntoViewIfNeeded();
+    const actions=await goalDialog.getByRole("button",{name:"Save goals",exact:true}).boundingBox();
+    ok(actions.y>=0 && actions.y+actions.height<=844);
+    await page.screenshot({path:shots+"/goal-planning-mobile.png",fullPage:true});
+    await page.setViewportSize({width:1440,height:1050});
+
+    await page.addScriptTag({path:require.resolve("axe-core")});
+    const goalAxe = await page.evaluate(async()=> (await window.axe.run(document.querySelector(".growth-goal-dialog"),{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}})).violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))})));
+    fs.writeFileSync(shots+"/accessibility-goal-dialog.json",JSON.stringify(goalAxe,null,2));assert.deepEqual(goalAxe,[]);checks++;
     await page.screenshot({
       path: shots + "/guided-planning.png",
       fullPage: true,

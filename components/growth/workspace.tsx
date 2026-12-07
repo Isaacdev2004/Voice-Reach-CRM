@@ -4,6 +4,7 @@ import {
   useFinancialPrivacy,
   useFinancialMoney,
 } from "@/lib/hooks/use-financial-privacy";
+import { PipelineGlyph } from "@/components/crm/pipeline/pipeline-glyph";
 import { FinancialPrivacyToggle } from "./privacy-toggle";
 import { PerformanceChart } from "./performance-chart";
 import {
@@ -11,6 +12,7 @@ import {
   EMPTY_LEDGER,
   type LedgerFilters,
 } from "./commission-ledger";
+import "@/components/branding/workspace-editorial-fonts.css";
 import "./growth.css";
 import {
   GrowthHero,
@@ -20,7 +22,7 @@ import {
 } from "./journey";
 import { useUser } from "@clerk/nextjs";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useId } from "react";
 import { useAiAssistant } from "@/components/ai/ai-assistant-context";
 import { useContactDirectory } from "@/lib/hooks/use-contacts";
 import { Modal } from "@/components/crm/modal";
@@ -113,143 +115,44 @@ function useReport(owner: string | undefined, query: string, enabled = true) {
 }
 export function GrowthDashboardCard() {
   const money = useFinancialMoney();
-  const { user } = useUser(),
-    enabled = useGrowthEnabled();
+  const { user } = useUser(), enabled = useGrowthEnabled();
   const [period, setPeriod] = useState<"month" | "quarter" | "year">("year");
   const now = new Date();
-  const { data, error, loading, refresh } = useReport(
-    user?.id,
-    `year=${now.getFullYear()}&period=${period}&month=${now.getMonth() + 1}&quarter=${Math.floor(now.getMonth() / 3) + 1}`,
-    enabled,
-  );
+  const { data, error, loading, refresh } = useReport(user?.id,
+    `year=${now.getFullYear()}&period=${period}&month=${now.getMonth()+1}&quarter=${Math.floor(now.getMonth()/3)+1}`, enabled);
   if (!enabled) return null;
-  return (
-    <section
-      aria-label="Your Growth Journey"
-      className="growth-dashboard my-5 rounded-2xl border border-outline-variant/20 bg-ivory p-5 shadow-sm"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-serif text-2xl text-ink">Your Growth Journey</h2>
-          <p className="mt-1 text-sm text-taupe">
-            Every milestone brings you closer to your vision.
-          </p>
+  const goal=data?.goal?.payload;
+  const earned = goal?.incomeBasis === "gross" ? data?.annual.grossCents : data?.annual.netCents;
+  const next=data?.journey.nextMilestone;
+  const percent=data?.annual.progress ?? null;
+  return <section aria-label="Your Growth Journey" className="growth-dashboard growth-dashboard-executive my-5 rounded-2xl border border-outline-variant/20 bg-ivory p-5 shadow-sm">
+    <header className="growth-executive-header">
+      <h2>Your Growth Journey</h2>
+      <label>View <select aria-label="Dashboard performance period" value={period} onChange={e=>setPeriod(e.target.value as typeof period)}>
+        <option value="month">This month</option><option value="quarter">This quarter</option><option value="year">This year</option>
+      </select></label>
+      <FinancialPrivacyToggle />
+      <a href="/dashboard/goals">Goals & Performance →</a>
+    </header>
+    {loading ? <p role="status">Loading your recorded progress…</p> : error ? <p role="alert">Figures unavailable. <button onClick={()=>void refresh()}>Retry</button></p> : data ? <>
+      <div className="growth-executive-body">
+        <div className="growth-executive-ring" role="progressbar" aria-label="Annual commission goal progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent===null?undefined:Math.round(percent)}>
+          <svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="32" fill="none" stroke="var(--growth-soft)" strokeWidth="5"/><circle cx="40" cy="40" r="32" fill="none" stroke="var(--growth-chart-primary)" strokeWidth="5" strokeLinecap="round" strokeDasharray={2*Math.PI*32} strokeDashoffset={2*Math.PI*32*(1-(percent??0)/100)} transform="rotate(-90 40 40)"/></svg>
+          <span>{percent===null?"—":`${percent.toFixed(0)}%`}</span>
         </div>
-        <a
-          href="/dashboard/goals"
-          className="rounded-full bg-rose-gold-deep px-4 py-2 text-sm font-semibold text-white"
-        >
-          Goals & Performance →
-        </a>
+        <dl>
+          <div><dt>Annual {goal?.incomeBasis??"net"} commission goal</dt><dd>{goal?money(goal.incomeTargetCents):<a href="/dashboard/goals">Set your goal</a>}</dd></div>
+          <div><dt>Actual annual {goal?.incomeBasis??"net"} earned</dt><dd>{money(earned??0)}</dd></div>
+          <div><dt>Pending estimates · {period=== "year"?"this year":period=== "quarter"?"this quarter":"this month"}</dt><dd>{money(data.totals.pendingNetCents)}</dd></div>
+          <div><dt>Annual completed closings</dt><dd>{data.annual.closings}{goal?` / ${goal.closingTarget}`:""}</dd></div>
+          <div><dt>Next milestone</dt><dd>{next?`${next.percent}%`:goal?"Goal achieved":"Set your goal"}</dd></div>
+        </dl>
       </div>
-      <div className="growth-dashboard-privacy">
-        <FinancialPrivacyToggle />
-      </div>
-      <label className="mt-3 inline-flex items-center gap-2 text-sm text-taupe">
-        View
-        <select
-          aria-label="Dashboard performance period"
-          value={period}
-          onChange={(e) => setPeriod(e.target.value as typeof period)}
-          className="rounded-lg border border-outline-variant/20 bg-white px-3 py-2 text-ink"
-        >
-          <option value="month">This month</option>
-          <option value="quarter">This quarter</option>
-          <option value="year">This year</option>
-        </select>
-      </label>
-      {loading ? (
-        <p role="status" className="mt-4">
-          Loading your recorded progress…
-        </p>
-      ) : error ? (
-        <p role="alert" className="mt-4">
-          Figures unavailable.{" "}
-          <button onClick={() => void refresh()} className="underline">
-            Retry
-          </button>
-        </p>
-      ) : data ? (
-        <>
-          <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {[
-              [
-                "Annual goal",
-                data.goal
-                  ? money(data.goal.payload.incomeTargetCents)
-                  : "Set your goal",
-              ],
-              ["Net earned", money(data.totals.netEarnedCents)],
-              ["Pending estimates", money(data.totals.pendingNetCents)],
-              [
-                "Completed closings",
-                `${data.totals.completedClosings} · annual goal ${data.goal?.payload.closingTarget ?? "not set"}`,
-              ],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <p className="text-sm text-taupe">{label}</p>
-                <p className="mt-1 font-serif text-xl text-ink">{value}</p>
-              </div>
-            ))}
-          </div>
-          <Progress value={data.annual.progress} />
-          <details className="mt-3 text-sm">
-            <summary className="cursor-pointer text-rose-gold-deep underline">
-              Performance at a glance
-            </summary>
-            <dl className="my-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {[
-                ["Gross earned", data.totals.grossEarnedCents],
-                ["Potential estimates", data.totals.potentialNetCents],
-                ["Weighted projected estimates", data.totals.projectedNetCents],
-                ["Recorded sales volume", data.totals.salesVolumeCents],
-              ].map(([label, value]) => (
-                <div key={String(label)}>
-                  <dt className="text-taupe">{label}</dt>
-                  <dd className="mt-1 font-semibold">
-                    {money(value as number)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <MonthlyChart months={data.months} year={now.getFullYear()} />
-          </details>
-          <p className="mt-2 text-xs text-taupe">
-            Confirmed closings only count as earned. Pending amounts are
-            estimates, not received income.
-          </p>
-        </>
-      ) : null}
-    </section>
-  );
+      <p className="growth-executive-message">{next?`You're ${money(next.remainingCents)} away from your next milestone.`:goal?"Your recorded progress brings your vision to life.":"Every milestone brings you closer to your vision."} <span>Pending figures are estimates, not earned or received income.</span></p>
+    </>:null}
+  </section>;
 }
-function Progress({ value }: { value: number | null }) {
-  return value === null ? (
-    <p className="mt-4 text-sm text-taupe">
-      Personalize your annual goal to track progress.
-    </p>
-  ) : (
-    <div className="mt-4">
-      <div
-        className="h-2 overflow-hidden rounded-full bg-champagne"
-        role="progressbar"
-        aria-label="Annual commission goal progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(value)}
-      >
-        <div
-          className="h-full rounded-full bg-rose-gold-deep"
-          style={{ width: value + "%" }}
-        />
-      </div>
-      <p className="mt-2 text-sm text-taupe">
-        {value.toFixed(1)}% of your annual{" "}
-        {value >= 100 ? "goal achieved" : "goal"}
-      </p>
-    </div>
-  );
-}
+
 export function GrowthWorkspace() {
   const { user } = useUser();
   const enabled = useGrowthEnabled();
@@ -446,21 +349,21 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
             aria-label="Personalize goals"
             className="min-h-11 rounded-full border border-outline-variant/30 bg-white px-4 text-sm disabled:opacity-50"
           >
-            Edit goals
+            <PipelineGlyph name="tune" />Edit goals
           </button>
           <button
             disabled={!data?.canEdit}
             onClick={() => E("new")}
             className="growth-record-primary min-h-11 rounded-full bg-rose-gold-deep px-4 text-sm font-semibold text-white disabled:opacity-50"
           >
-            Record transaction
+            <PipelineGlyph name="add" />Record transaction
           </button>
           <button
             disabled={!data || exporting}
             onClick={() => void exportCsv()}
             className="min-h-11 px-3 text-sm text-rose-gold-deep underline disabled:opacity-50"
           >
-            {exporting ? "Preparing…" : "Export commissions"}
+            <PipelineGlyph name="list" />{exporting ? "Preparing…" : "Export commissions"}
           </button>
           <FinancialPrivacyToggle />
         </div>
@@ -502,13 +405,9 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
               onBegin={() => G(true)}
             />
           )}
-          <JourneyOverview
-            data={data}
-            canEdit={data.canEdit}
-            onPersonalize={() => G(true)}
-          />
           <div className="growth-financial-outlook">
             {[
+              ["Gross earned", data.totals.grossEarnedCents, "Before recorded brokerage shares and deductions"],
               [
                 "Net earned",
                 data.totals.netEarnedCents,
@@ -539,7 +438,7 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
                 key={title}
                 className="min-w-0 rounded-2xl bg-white p-5 shadow-sm"
               >
-                <h2 className="text-sm text-taupe">{title}</h2>
+                <h2 className="text-sm text-taupe"><PipelineGlyph name="coin" />{title}</h2>
                 <p className="mt-2 break-words font-serif text-2xl text-ink">
                   {money(value as number)}
                 </p>
@@ -547,6 +446,11 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
               </article>
             ))}
           </div>
+          <JourneyOverview
+            data={data}
+            canEdit={data.canEdit}
+            onPersonalize={() => G(true)}
+          />
           <div className="growth-combined-outlook">
             <div>
               <span>Earned + estimated outlook</span>
@@ -778,6 +682,7 @@ function Field({
   type = "text",
   help,
   required = false,
+  currency = false,
 }: {
   label: string;
   value: string;
@@ -785,7 +690,11 @@ function Field({
   type?: string;
   help?: string;
   required?: boolean;
+  currency?: boolean;
 }) {
+  const helpId = useId();
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(value);
   const [hidden] = useFinancialPrivacy();
   const concealed =
     hidden &&
@@ -796,18 +705,24 @@ function Field({
   return (
     <label className="block min-w-0 text-sm font-medium text-ink">
       {label}
+      <span className={currency ? "growth-currency-field" : undefined}>
+      {currency && <span aria-hidden="true">$</span>}
       <input
         aria-label={label}
+        aria-describedby={help ? helpId : undefined}
         type={concealed ? "password" : type}
         autoComplete={concealed ? "off" : undefined}
         inputMode={/(USD|%|closing goal)/i.test(label) ? "decimal" : undefined}
         required={required}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+        value={currency && focused ? draft : currency && !concealed && /^\d+(\.\d{0,2})?$/.test(value) && Number.isSafeInteger(Math.round(Number(value)*100)) ? new Intl.NumberFormat("en-US", {minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(value)) : value}
+        onFocus={(e) => { setDraft(e.currentTarget.value); setFocused(true); }}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => { if (currency) setDraft(e.target.value); onChange(currency ? e.target.value.replace(/[$,]/g, "").trim() : e.target.value); }}
         className={inputClass}
       />
+      </span>
       {help && (
-        <span className="mt-1 block text-xs font-normal text-taupe">
+        <span id={helpId} className="mt-1 block text-xs font-normal text-taupe">
           {help}
         </span>
       )}
@@ -910,6 +825,7 @@ function GoalEditor({
   onSaved: () => void;
 }) {
   const money = useFinancialMoney();
+  const formId = useId();
   const [id] = useState(() => row?.id ?? crypto.randomUUID()),
     [target, T] = useState(display(row?.payload.incomeTargetCents ?? null)),
     [basis, B] = useState<"gross" | "net">(row?.payload.incomeBasis ?? "net"),
@@ -956,6 +872,10 @@ function GoalEditor({
       }),
     );
   } catch {}
+  const suggestedClosings = forecast?.annualClosingsRequired ?? null;
+  const suggestedVolume = suggestedClosings !== null && forecast && averageValue
+    ? suggestedClosings * Math.round(Number(averageValue) * 100) : null;
+  const safeSuggestedVolume = suggestedVolume !== null && Number.isSafeInteger(suggestedVolume) ? suggestedVolume : null;
   const { save, busy, error, setError } = useSave(
     owner,
     id,
@@ -981,9 +901,31 @@ function GoalEditor({
       }
       onClose={close}
       size="xl"
+      footer={<div className="growth-goal-actions flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              form={formId}
+              disabled={busy}
+              className="rounded-full bg-rose-gold-deep px-5 py-2.5 font-semibold text-white"
+            >
+              {busy ? "Saving…" : "Save goals"}
+            </button>
+            <button
+              type="button"
+              onClick={close}
+              disabled={busy}
+              className="px-3 py-2 text-sm underline"
+            >
+              Cancel
+            </button>
+            <span className="text-xs text-taupe">
+              {dirty ? "Unsaved changes" : "Saved values loaded"}
+            </span>
+          </div>}
       description="Your financial goals are private to your workspace. No subscription or billing changes."
     >
       <form
+        id={formId}
         onSubmit={async (e) => {
           e.preventDefault();
           try {
@@ -1008,6 +950,8 @@ function GoalEditor({
         <fieldset disabled={busy} className="space-y-4">
           <Field
             label="Annual commission goal (USD)"
+            help="How much commission income you want to earn during the year. Example: $70,000. Uses your selected gross or net basis."
+            currency
             required
             value={target}
             onChange={(v) => {
@@ -1032,6 +976,7 @@ function GoalEditor({
           </label>
           <Field
             label="Annual closing goal"
+            help="How many transactions you want to successfully close during the year. Example: 10 closings."
             required
             value={closings}
             onChange={(v) => {
@@ -1046,7 +991,8 @@ function GoalEditor({
               Volume(v);
               D(true);
             }}
-            help="Optional. Tracks recorded buyer, seller and commercial-sale values, separately from commission income."
+            currency
+            help="The combined sale price of properties you want to sell during the year. Example: $3,500,000. Optional and separate from commission income."
           />
           <section className="border-t border-outline-variant/20 pt-4">
             <h3 className="font-serif text-xl">
@@ -1059,6 +1005,7 @@ function GoalEditor({
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field
                 label="Average transaction value (USD)"
+                currency
                 value={averageValue}
                 onChange={(v) => {
                   AV(v);
@@ -1084,6 +1031,7 @@ function GoalEditor({
               />
               <Field
                 label="Average transaction expenses (USD)"
+                currency
                 value={expenses}
                 onChange={(v) => {
                   Expenses(v);
@@ -1108,34 +1056,22 @@ function GoalEditor({
               </label>
             </div>
             {forecast ? (
-              <div role="status" className="mt-4 rounded-xl bg-champagne p-4">
-                <p className="text-sm">
-                  Estimated net per closing{" "}
-                  <strong>{money(forecast.netPerClosingCents)}</strong>
-                </p>
-                <p className="mt-2 text-sm">
-                  {forecast.annualClosingsRequired === null
-                    ? "Review your assumptions: expected commission must exceed expenses."
-                    : `About ${forecast.annualClosingsRequired} annual closings · ${forecast.averageMonthlyClosings!.toFixed(1)} closings/month on average.`}
-                </p>
-                {forecast.annualVolumeClosingsRequired !== null && (
-                  <p className="mt-2 text-sm">
-                    Your sales volume goal needs approximately{" "}
-                    {forecast.annualVolumeClosingsRequired} sales at the average
-                    value you entered. This is separate from the income target.
-                  </p>
-                )}
-                <p className="mt-2 text-sm">
-                  Average monthly income target{" "}
-                  {money(forecast.averageMonthlyIncomeCents)}. Planning
-                  estimates only.
-                </p>
-              </div>
+              <section className="growth-planning-preview" aria-label="Live goal calculation" aria-live="polite">
+                <h4>Based on your {basis} commission goal</h4>
+                <dl>
+                  <div><dt>Estimated {basis} commission per closing</dt><dd>{money(forecast.basisPerClosingCents)}</dd></div>
+                  <div><dt>Annual closings required</dt><dd>{suggestedClosings ?? "Review assumptions"}</dd></div>
+                  <div><dt>Estimated annual sales volume</dt><dd>{safeSuggestedVolume === null ? "Add assumptions" : money(safeSuggestedVolume)}</dd></div>
+                  <div><dt>Monthly income target</dt><dd>{money(forecast.averageMonthlyIncomeCents)}</dd></div>
+                  <div><dt>Quarterly income target</dt><dd>{money(Math.round(decimal(target, "annual commission goal") / 4))}</dd></div>
+                </dl>
+                {suggestedClosings !== null && <button type="button" onClick={() => { C(String(suggestedClosings)); D(true); }}>Use suggested closings</button>}
+                {safeSuggestedVolume !== null && <button type="button" onClick={() => { Volume(display(safeSuggestedVolume)); D(true); }}>Use suggested sales volume</button>}
+                <p>Suggestions use only your entered assumptions. Accept them or enter your own goals. Estimates are not guaranteed income.</p>
+                {forecast.annualClosingsRequired === null && <p>Review your assumptions: expected {basis} commission must be positive.</p>}
+              </section>
             ) : (
-              <p className="mt-4 text-sm text-taupe">
-                Add all four assumptions for an immediate estimate, or save your
-                goals now and revisit them later.
-              </p>
+              <p className="mt-4 text-sm text-taupe">Add all four assumptions for a live estimate, or save your goals and revisit planning later. No standard commission rate is assumed.</p>
             )}
           </section>
           {error && (
@@ -1143,24 +1079,7 @@ function GoalEditor({
               {error}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              className="rounded-full bg-rose-gold-deep px-5 py-2.5 font-semibold text-white"
-            >
-              {busy ? "Saving…" : "Save goals"}
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              className="px-3 py-2 text-sm underline"
-            >
-              Cancel
-            </button>
-            <span className="text-xs text-taupe">
-              {dirty ? "Unsaved changes" : "Saved values loaded"}
-            </span>
-          </div>
+
         </fieldset>
       </form>
     </Modal>

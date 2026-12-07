@@ -23,7 +23,9 @@
       "feat/growth-guided-experience": false,
       "feat/workspace-branding": false,
       "feat/customizable-contact-pipeline": false,
-      "feat/dashboard-business-studio": false
+      "feat/dashboard-business-studio": false,
+      "fix/growth-compact-ux": false,
+      "preview/dashboard-finishing": false
     }
   },
   "crons": [
