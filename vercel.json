@@ -22,7 +22,8 @@
       "fix/growth-ledger-service-grants": false,
       "feat/growth-guided-experience": false,
       "feat/workspace-branding": false,
-      "feat/customizable-contact-pipeline": false
+      "feat/customizable-contact-pipeline": false,
+      "fix/growth-compact-ux": false
     }
   },
   "crons": [

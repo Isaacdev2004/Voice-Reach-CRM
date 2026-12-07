@@ -219,7 +219,7 @@ const fs = require("node:fs"),
         return res.end(
           fs.readFileSync("/tmp/workspace-branding.css", "utf8") +
             "\n" +
-            fs.readFileSync("components/crm/pipeline/pipeline.css", "utf8"),
+            fs.readFileSync("components/crm/pipeline/pipeline.css", "utf8") + "\n" + fs.readFileSync("components/branding/workspace-editorial-fonts.css", "utf8"),
         );
       }
       if (/^\/api\/contacts\/[0-9a-f-]{36}$/.test(url.pathname)) {

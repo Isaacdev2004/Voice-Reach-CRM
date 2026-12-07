@@ -938,3 +938,98 @@
 .growth-transaction-drawer .text-taupe {
   color: #6c6055;
 }
+
+/* Shared approved Pipeline typography; palette remains owned by Brand Kit. */
+.growth-workspace, .growth-dashboard, .growth-goal-dialog, .growth-transaction-drawer {
+ --font-serif: "MyARI Pipeline Serif", Georgia, serif;
+ --growth-ink: var(--workspace-pipeline-ink, #725235);
+ --growth-text: var(--workspace-pipeline-text, #352f2b);
+ --growth-financial: var(--workspace-pipeline-financial, #443d32);
+ --growth-line: var(--workspace-pipeline-line, #e5ded6);
+ font-family: "MyARI Pipeline Sans", Inter, sans-serif;
+ color: var(--growth-text);
+}
+.growth-workspace > :not(:last-child) { margin-block: 0 14px; }
+.growth-hero { height: 114px; min-height: 114px; padding: 17px 24px; border-color: var(--growth-line); }
+.growth-hero h1 { font-family: var(--font-serif); font-size: 35px; font-weight: 400; margin: 4px 0 5px; }
+.growth-hero-copy > p { font-weight: 500; font-size: 12px; }
+.growth-hero-copy > span { font-size: 14px; }
+.growth-toolbar { padding: 8px 12px; gap: 12px; border-color: var(--growth-line); }
+.growth-toolbar-controls { gap: 8px; align-items: center; }
+.growth-toolbar label { display: flex; align-items: center; gap: 7px; }
+.growth-toolbar :is(input,select) { margin-top: 0; height: 38px; min-height: 38px; padding: 6px 9px; font-size: 14px; }
+.growth-toolbar button { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; font-weight: 500; font-size: 13px; }
+.growth-toolbar button svg, .growth-financial-outlook h2 svg { width: 17px; height: 17px; flex-shrink: 0; }
+.growth-record-primary, .growth-goal-actions > button[type="submit"] { background: var(--workspace-primary,#a77b58) !important; color: var(--workspace-on-primary,#000) !important; font-weight: 500; }
+.growth-annual-centerpiece { grid-template-columns: 168px minmax(0,1fr); padding: 18px 20px; gap: 20px; border-color: var(--growth-line); }
+.growth-annual-ring { width: 164px; height: 164px; }
+.growth-annual-ring strong { font-family: var(--font-serif); font-weight: 400; font-size: 36px; letter-spacing: -.025em; }
+.growth-annual-ring span { font-size: 12px; max-width: 115px; text-align: center; }
+.growth-annual-earned { font-family: var(--font-serif); color: var(--growth-financial); font-size: 38px; font-weight: 400; margin-top: 3px; }
+.growth-annual-earned > span { font-family: "MyARI Pipeline Sans",sans-serif; font-size: 14px; margin-top: 2px; }
+.growth-annual-metrics { margin-top: 12px; gap: 10px; }
+.growth-annual-metrics > div > p:first-child { font-size: 12px; }
+.growth-annual-metrics > div > p:last-child { font-size: 24px; font-weight: 400; color: var(--growth-financial); }
+.growth-annual-centerpiece > div > p { margin-top: 8px; font-size: 12px; }
+.growth-milestone-track { margin-top: 12px; gap: 7px; }
+.growth-milestone { padding-top: 6px; font-weight: 400; }
+.growth-milestone--achieved { font-weight: 500; }
+.growth-next-milestone { margin-top: 10px; padding: 8px 11px; font-size: 13px; }
+.growth-financial-outlook { grid-template-columns: repeat(6,minmax(0,1fr)); gap: 12px; }
+.growth-financial-outlook article { padding: 12px; box-shadow: 0 2px 7px #35272c05; border-color: var(--growth-line); }
+.growth-financial-outlook h2 { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; }
+.growth-financial-outlook h2 svg { color: var(--growth-ink); }
+.growth-financial-outlook article > p:first-of-type { margin-top: 6px; font-size: 28px; line-height: 1.2; font-weight: 400; color: var(--growth-financial); }
+.growth-financial-outlook article > p:last-child { margin-top: 5px; font-size: 12px; line-height: 1.4; }
+.growth-workspace :is(h2,h3), .growth-dashboard :is(h2,h3) { font-weight: 400; }
+.growth-transaction-drawer h2, .growth-goal-dialog h2 { font-family: var(--font-serif); font-size: 25px; font-weight: 400; }
+.growth-goal-dialog > header { padding-block: 17px; }
+.growth-goal-dialog > .overflow-y-auto { min-height: 0; flex: 1; padding-block: 18px; }
+.growth-goal-dialog > footer { padding-block: 12px; background: white; }
+.growth-goal-actions > button { min-height: 42px; border-radius: 10px; }
+.growth-currency-field { display: block; position: relative; }
+.growth-currency-field > span { position: absolute; left: 13px; top: 50%; transform: translateY(-42%); color: var(--growth-ink); pointer-events: none; }
+.growth-currency-field input { padding-left: 30px; }
+.growth-planning-preview { margin-top: 14px; padding: 14px; border: 1px solid var(--growth-line); border-radius: 12px; background: var(--workspace-soft,#f8f5ef); }
+.growth-planning-preview h4 { font-size: 14px; font-weight: 500; }
+.growth-planning-preview dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-block: 12px; }
+.growth-planning-preview dt { font-size: 12px; color: #655a53; }
+.growth-planning-preview dd { margin-top: 3px; font-family: var(--font-serif); font-size: 22px; color: var(--growth-financial); }
+.growth-planning-preview > button { padding: 8px 10px; margin: 0 8px 6px 0; font-size: 13px; color: var(--growth-ink); background: white; border: 1px solid var(--growth-line); border-radius: 8px; }
+.growth-planning-preview > p { font-size: 12px; line-height: 1.5; }
+@container growth (max-width:1050px) { .growth-financial-outlook { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@container growth (max-width:650px) {
+ .growth-annual-centerpiece { grid-template-columns: 1fr; gap: 14px; padding: 16px; }
+ .growth-annual-ring { width: 150px; height: 150px; }
+ .growth-annual-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+ .growth-financial-outlook { grid-template-columns: repeat(2,minmax(0,1fr)); }
+ .growth-annual-earned { font-size: 34px; }
+}
+@media (max-width:600px) {
+ .growth-hero { height: 140px; min-height: 140px; padding: 17px; }
+ .growth-hero h1 { font-size: 31px; }
+ .growth-hero-copy { max-width: 90%; }
+ .growth-toolbar-controls { justify-content: flex-start; }
+ .growth-toolbar label { flex-direction: row; }
+ .growth-planning-preview dl { grid-template-columns: 1fr; }
+}
+
+/* Only the existing Dashboard Growth section; surrounding Dashboard is untouched. */
+.growth-dashboard-executive { padding:14px 18px; background:linear-gradient(120deg,#fff,var(--growth-soft)); border-color:var(--growth-line); position:relative; }
+.growth-executive-header { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.growth-executive-header h2 { font-family:var(--font-serif); font-size:24px; font-weight:400; margin-right:auto; }
+.growth-executive-header label { display:flex; align-items:center; gap:6px; font-size:12px; }
+.growth-executive-header select { background:#fff; border:1px solid var(--growth-line); border-radius:8px; padding:5px 8px; font-size:13px; }
+.growth-executive-header > a { font-size:13px; color:var(--growth-ink); }
+.growth-executive-header .growth-privacy-toggle { padding:5px; }
+.growth-executive-body { display:flex; align-items:center; gap:17px; margin-top:9px; }
+.growth-executive-ring { flex-shrink:0; width:76px; height:76px; position:relative; }
+.growth-executive-ring svg { width:100%; height:100%; }
+.growth-executive-ring > span { position:absolute; inset:0; display:grid; place-items:center; font-family:var(--font-serif); font-size:23px; color:var(--growth-financial); }
+.growth-executive-body dl { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:14px; flex:1; min-width:0; }
+.growth-executive-body dt { font-size:12px; line-height:1.4; color:#655a53; }
+.growth-executive-body dd { margin-top:4px; font-family:var(--font-serif); color:var(--growth-financial); font-size:25px; line-height:1.2; overflow-wrap:anywhere; }
+.growth-executive-message { margin-top:8px; font-size:13px; color:var(--growth-ink); line-height:1.5; }
+.growth-executive-message > span { font-size:12px; color:#655a53; }
+@media(max-width:1000px) { .growth-executive-body dl { grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; } }
+@media(max-width:600px) { .growth-dashboard-executive { padding:13px; } .growth-executive-body { gap:9px; align-items:flex-start; } .growth-executive-ring { width:62px; height:62px; } .growth-executive-body dl { grid-template-columns:repeat(2,minmax(0,1fr)); } .growth-executive-body dd { font-size:22px; } .growth-executive-header .growth-privacy-toggle span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } }

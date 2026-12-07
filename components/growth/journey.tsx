@@ -145,7 +145,7 @@ export function JourneyOverview({
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <strong className="font-serif text-3xl">
-            {percent === null ? "Your vision" : `${percent.toFixed(0)}%`}
+            {percent === null ? "Your goal" : `${percent.toFixed(0)}%`}
           </strong>
           <span className="mt-1 text-sm text-taupe">
             {percent === null ? "Start with a goal" : "Annual goal progress"}
