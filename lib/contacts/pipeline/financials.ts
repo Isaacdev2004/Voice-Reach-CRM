@@ -1,4 +1,10 @@
 import { RevenueSchema, calculateCommission } from "@/lib/growth/model";
+const addExact = (a: number, b: number) => {
+  const n = a + b;
+  if (!Number.isSafeInteger(n))
+    throw Error("Financial summary exceeds exact supported range.");
+  return n;
+};
 export type CommissionTotals = {
   potential: number;
   pending: number;
@@ -18,6 +24,20 @@ export function pipelineFinancials(
   const buckets: Record<string, CommissionTotals> = {},
     contacts: Record<string, CommissionTotals> = {};
   const seen = new Set<string>();
+  const values: Record<
+    string,
+    { potential: number; pending: number; closed: number }
+  > = {};
+  const overview = {
+    estimatedTransactionValueCents: 0,
+    knownValueRecords: 0,
+    potentialNetCents: 0,
+    pendingNetCents: 0,
+    upcomingClosings: 0,
+    recordCount: rows.length,
+  };
+  const today = new Date().toISOString().slice(0, 10),
+    end = new Date(Date.now() + 31 * 86400000).toISOString().slice(0, 10);
   for (const row of rows) {
     if (row.owner_id !== owner || seen.has(row.id))
       throw Error("Invalid financial scope");
@@ -39,11 +59,45 @@ export function pipelineFinancials(
         "earned",
         "received",
       ] as const)
-        target[key][field] += item[field];
+        target[key][field] = addExact(target[key][field], item[field]);
     };
+    overview.potentialNetCents = addExact(
+      overview.potentialNetCents,
+      item.potential,
+    );
+    overview.pendingNetCents = addExact(overview.pendingNetCents, item.pending);
+    const open = r.status === "potential" || r.status === "pending";
+    if (
+      open &&
+      r.expectedCloseDate &&
+      r.expectedCloseDate >= today &&
+      r.expectedCloseDate < end
+    )
+      overview.upcomingClosings++;
+    if (
+      ["buyer", "seller", "commercial-sale"].includes(r.transactionType) &&
+      r.salePriceCents !== null
+    ) {
+      values[r.contactId] ??= { potential: 0, pending: 0, closed: 0 };
+      if (open) {
+        values[r.contactId][r.status as "potential" | "pending"] = addExact(
+          values[r.contactId][r.status as "potential" | "pending"],
+          r.salePriceCents,
+        );
+        overview.estimatedTransactionValueCents = addExact(
+          overview.estimatedTransactionValueCents,
+          r.salePriceCents,
+        );
+        overview.knownValueRecords++;
+      } else if (r.status === "closed" && r.actualConfirmed)
+        values[r.contactId].closed = addExact(
+          values[r.contactId].closed,
+          r.salePriceCents,
+        );
+    }
     for (const key of new Set(row.group_keys))
       add(buckets, `${key}|${row.stage_id}`);
     add(contacts, r.contactId);
   }
-  return { buckets, contacts };
+  return { buckets, contacts, values, overview };
 }

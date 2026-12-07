@@ -80,6 +80,7 @@ function fixture() {
           return q;
         },
         is(k,v){filters.push(r=>v===null?r[k]==null:r[k]===v);calls.push({table,filter:k,value:v});return q;},
+        not(k,op,v){if(op!=="is"||v!==null)throw Error("Unsupported synthetic not filter");filters.push(r=>r[k]!=null);return q;},
         neq(k, v) {
           filters.push((r) => r[k] !== v);
           return q;

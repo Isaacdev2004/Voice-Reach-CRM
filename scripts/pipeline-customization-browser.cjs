@@ -6,10 +6,15 @@ const fs = require("node:fs"),
   { PGlite } = require("@electric-sql/pglite"),
   { fixture } = require("./campaign-audit/harness.cjs");
 (async () => {
+  require("node:child_process").execFileSync(
+    process.execPath,
+    ["scripts/workspace-branding-styles.cjs"],
+    { stdio: "inherit" },
+  );
   const f = fixture(),
     db = new PGlite();
   process.env.PIPELINE_CUSTOMIZATION_ENABLED = "true";
-  process.env.GROWTH_TRACKER_ENABLED = "false";
+  process.env.GROWTH_TRACKER_ENABLED = "true";
   await db.exec(
     "create role anon;create role authenticated;create role service_role bypassrls;create table contacts(id uuid primary key,owner_id text,type text,first_name text,last_name text,source text,category text,tags jsonb,phone text,property_address text,budget numeric,lead_type text,created_at timestamptz default now());create table consent_records(id uuid,owner_id text,contact_id uuid,status text,created_at timestamptz);create table audit_logs(id uuid default gen_random_uuid(),owner_id text,action text,entity_type text,entity_id uuid,metadata jsonb,created_at timestamptz default now());",
   );
@@ -25,10 +30,78 @@ const fs = require("node:fs"),
       "utf8",
     ),
   );
+  await db.exec(
+    fs.readFileSync(
+      "supabase/migrations/20261207004332_pipeline_view_summary.sql",
+      "utf8",
+    ),
+  );
   await db.query(
     "insert into contacts(id,owner_id,type,first_name,last_name,source,category,tags,property_address,budget,lead_type) values($1,$2,'Residential Lead','Alex','Morgan','Referral','Residential','[\"Priority review\"]','124 Coastal Avenue',750000,'Buyer'),($3,'private-owner','Commercial Lead','PRIVATE','RECORD','Private','Commercial','[]',null,null,null)",
     [f.id(1), f.owner, f.id(2)],
   );
+  // Clearly synthetic visual fixtures; these exist only in the isolated PostgreSQL instance.
+  await db.exec(
+    fs.readFileSync(
+      "supabase/migrations/20261205163824_business_growth_tracker.sql",
+      "utf8",
+    ),
+  );
+  await db.exec(
+    fs.readFileSync(
+      "supabase/migrations/20261205222304_growth_ledger_service_grants.sql",
+      "utf8",
+    ),
+  );
+  const { base } = require("./growth/fixtures.cjs");
+  const names = [
+    ["Avery", "Sample"],
+    ["Jordan", "Example"],
+    ["Casey", "Sample"],
+    ["Morgan", "Example"],
+    ["Taylor", "Sample"],
+    ["Riley", "Example"],
+    ["Sam", "Sample"],
+    ["Drew", "Example"],
+    ["Quinn", "Sample"],
+  ];
+  f.tables.contacts = [{ id: f.id(1), owner_id: f.owner }];
+  for (let i = 0; i < names.length; i++) {
+    const id = f.id(100 + i),
+      type = [
+        "Residential Lead",
+        "Active Residential Lead",
+        "Residential Past Client",
+      ][i % 3];
+    await db.query(
+      "insert into contacts(id,owner_id,type,first_name,last_name,source,category,tags,property_address,budget,lead_type,phone) values($1,$2,$3,$4,$5,'Synthetic staging only','Residential','[]',$6,$7,'Buyer',$8)",
+      [
+        id,
+        f.owner,
+        type,
+        ...names[i],
+        `${100 + i} Example Coast Lane`,
+        450000 + i * 25000,
+        `+120255501${String(i).padStart(2, "0")}`,
+      ],
+    );
+    f.tables.contacts.push({ id, owner_id: f.owner });
+    const payload = {
+      ...base,
+      reference: `Synthetic sample ${i}`,
+      contactId: id,
+      propertyAddress: `${100 + i} Example Coast Lane`,
+      salePriceCents: 45000000 + i * 2500000,
+      expectedCloseDate: new Date(Date.now() + (i + 1) * 86400000)
+        .toISOString()
+        .slice(0, 10),
+      status: i % 2 ? "pending" : "potential",
+    };
+    await db.query(
+      "insert into business_growth_records(id,owner_id,record_type,payload) values($1,$2,'revenue',$3)",
+      [f.id(200 + i), f.owner, payload],
+    );
+  }
   let fail = false,
     saved = null;
   const service = f.stubs["@/lib/supabaseAdmin"].supabaseAdmin;
@@ -62,6 +135,9 @@ const fs = require("node:fs"),
     "/api/contacts/pipeline/preferences": f.load(
       "app/api/contacts/pipeline/preferences/route",
     ),
+    "/api/contacts/pipeline/card-context": f.load(
+      "app/api/contacts/pipeline/card-context/route",
+    ),
     "/api/contacts/pipeline/financials": f.load(
       "app/api/contacts/pipeline/financials/route",
     ),
@@ -70,7 +146,7 @@ const fs = require("node:fs"),
     "@/components/growth/access": `export const GrowthContactLink=()=>null;`,
     "@clerk/nextjs": `export const useUser=()=>({user:{id:'${f.owner}'}});`,
     "next/link": `import React from 'react';export default function Link(p){return React.createElement('a',p,p.children)}`,
-    "next/navigation": `export const useRouter=()=>({push:u=>location.href=u});`,
+    "next/navigation": `export const useRouter=()=>({push:u=>location.href=u,refresh:()=>{}});`,
   };
   const bundle = await esbuild.build({
     stdin: {
@@ -104,6 +180,14 @@ const fs = require("node:fs"),
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, origin);
+      if (url.pathname === "/brand/marketing/public-architectural-hero.webp") {
+        res.setHeader("content-type", "image/webp");
+        return res.end(
+          fs.readFileSync(
+            "public/brand/marketing/public-architectural-hero.webp",
+          ),
+        );
+      }
       if (url.pathname === "/bundle.js")
         return res.end(bundle.outputFiles[0].text);
       if (url.pathname === "/styles.css") {
@@ -155,6 +239,7 @@ const fs = require("node:fs"),
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(origin);
+    ok((await page.request.get(origin + "/styles.css")).status() === 200);
     await page
       .getByRole("button", { name: "Personalize my pipeline" })
       .waitFor();
@@ -165,15 +250,25 @@ const fs = require("node:fs"),
         "rgb(0, 0, 0)",
     );
     await page.getByRole("button", { name: "Personalize my pipeline" }).click();
-    await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+    await page
+      .getByRole("link", { name: "Alex Morgan", exact: true })
+      .waitFor();
     ok(!(await page.getByText("PRIVATE RECORD").count()));
+    await page
+      .getByLabel("More actions for Alex Morgan", { exact: true })
+      .click();
     await page.getByLabel("Move Alex").selectOption({ label: "Active leads" });
     await page.getByRole("status").filter({ hasText: "Saved." }).waitFor();
     ok(
       (await db.query("select type from contacts where id=$1", [f.id(1)]))
         .rows[0].type === "Active Residential Lead",
     );
-    await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+    await page
+      .getByRole("button", { name: "Active leads", exact: true })
+      .scrollIntoViewIfNeeded();
+    await page
+      .getByRole("link", { name: "Alex Morgan", exact: true })
+      .waitFor();
     fs.mkdirSync("docs/pipeline-customization/screenshots", {
       recursive: true,
     });
@@ -202,7 +297,12 @@ const fs = require("node:fs"),
     await page.keyboard.press("Escape");
     ok((await page.getByRole("dialog").count()) === 0);
     await page.reload();
-    await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+    await page
+      .getByRole("button", { name: "Active leads", exact: true })
+      .scrollIntoViewIfNeeded();
+    await page
+      .getByRole("link", { name: "Alex Morgan", exact: true })
+      .waitFor();
     ok(
       (await page
         .getByRole("option", { name: "My client journey" })
@@ -216,12 +316,20 @@ const fs = require("node:fs"),
         .getAttribute("aria-expanded")) !== "true"
     )
       await page.getByRole("button", { name: /Priority review/ }).click();
-    await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+    await page
+      .getByRole("button", { name: "Active leads", exact: true })
+      .scrollIntoViewIfNeeded();
+    await page
+      .getByRole("link", { name: "Alex Morgan", exact: true })
+      .waitFor();
     await page.screenshot({
       path: "docs/pipeline-customization/screenshots/grouped-desktop.png",
       fullPage: true,
     });
     fail = true;
+    await page
+      .getByLabel("More actions for Alex Morgan", { exact: true })
+      .click();
     await page.getByLabel("Move Alex").selectOption({ label: "Past clients" });
     await page.getByRole("alert").waitFor();
     ok(
@@ -229,7 +337,9 @@ const fs = require("node:fs"),
         .rows[0].type === "Active Residential Lead",
     );
     await page.getByRole("button", { name: "Retry", exact: true }).click();
-    await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+    await page
+      .getByRole("link", { name: "Alex Morgan", exact: true })
+      .waitFor();
     await page
       .getByRole("button", { name: "Pipeline Settings", exact: true })
       .click();
@@ -237,6 +347,10 @@ const fs = require("node:fs"),
       path: "docs/pipeline-customization/screenshots/settings-desktop.png",
       fullPage: true,
     });
+    await page.keyboard.press("Escape");
+    await page.getByLabel("Divide by").selectOption("none");
+    await page.getByRole("button",{name:"Active leads",exact:true}).scrollIntoViewIfNeeded();
+    await page.getByRole("link",{name:"Alex Morgan",exact:true}).waitFor();
     const branding = f.load("lib/branding/workspace-theme");
     for (const palette of branding.BRAND_PALETTES.filter((p) =>
       ["emerald-luxury", "modern-navy", "rose-champagne"].includes(p.id),
@@ -251,6 +365,14 @@ const fs = require("node:fs"),
         fullPage: true,
       });
     }
+    await page
+      .getByRole("button", { name: "Pipeline Settings", exact: true })
+      .click();
+    await page.keyboard.press("Escape");
+    const custom = branding.workspaceTheme({primaryColor:"#51394F",secondaryColor:"#F7F0F3",accentColor:"#A16C7B"});
+    await page.evaluate(theme=>{for(const [key,value]of Object.entries(theme))document.documentElement.style.setProperty(key,value);},custom);
+    await page.screenshot({path:"docs/pipeline-customization/screenshots/palette-custom.png",fullPage:true});
+    await page.getByRole("button",{name:"Pipeline Settings",exact:true}).click();
     const pale = branding.workspaceTheme({
       primaryColor: "#FFFFEE",
       secondaryColor: "#FFFEF9",
@@ -275,7 +397,9 @@ const fs = require("node:fs"),
       await page
         .getByRole("button", { name: "Active leads", exact: true })
         .scrollIntoViewIfNeeded();
-      await page.getByRole("link", { name: "Alex Morgan" }).waitFor();
+      await page
+        .getByRole("link", { name: "Alex Morgan", exact: true })
+        .waitFor();
       await page.screenshot({
         path: `docs/pipeline-customization/screenshots/pipeline-${width}.png`,
         fullPage: true,
@@ -288,8 +412,8 @@ const fs = require("node:fs"),
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page
-      .getByRole("link", { name: "Alex Morgan" })
-      .locator("..")
+      .getByRole("link", { name: "Alex Morgan", exact: true })
+      .locator("xpath=ancestor::article")
       .dragTo(
         page
           .getByRole("button", { name: "Past clients", exact: true })

@@ -1,3 +1,4 @@
+import { pipelineCapabilities } from "@/lib/contacts/pipeline/capabilities";
 import { apiOk, apiError, withApiHandler } from "@/lib/api-response";
 import { requireUserId } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -57,7 +58,11 @@ export const GET = withApiHandler(async (request) => {
   });
   if (error) return failure(error.message);
   if (data?.ownerId !== owner) return failure("owner mismatch");
-  const response = apiOk({ enabled: true, ...data });
+  const response = apiOk({
+    enabled: true,
+    ...data,
+    capabilities: await pipelineCapabilities(owner),
+  });
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 });

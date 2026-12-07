@@ -11,6 +11,10 @@ export const CardField = z.enum([
   "property",
   "value",
   "commission",
+  "transactionValue",
+  "followup",
+  "appointment",
+  "campaign",
   "activity",
   "tags",
 ]);
@@ -20,7 +24,7 @@ export const PipelineView = z
     name: z.string().trim().min(1).max(60),
     groupBy: GroupBy.default("none"),
     density: z.enum(["compact", "expanded"]).default("compact"),
-    fields: z.array(CardField).max(6).default(["type", "property", "tags"]),
+    fields: z.array(CardField).max(10).default(["type", "property", "tags"]),
     collapsedStages: z.array(z.string().uuid()).max(30).default([]),
     expandedGroups: z.array(z.string().max(400)).max(100).optional(),
   })

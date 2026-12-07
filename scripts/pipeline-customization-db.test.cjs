@@ -17,6 +17,12 @@ const fs = require("node:fs"),
       "utf8",
     ),
   );
+  await db.exec(
+    fs.readFileSync(
+      "supabase/migrations/20261207004332_pipeline_view_summary.sql",
+      "utf8",
+    ),
+  );
   let checks = 0;
   const ok = (v) => {
       assert(v);
@@ -132,6 +138,7 @@ const fs = require("node:fs"),
     (await q("select read_contact_pipeline($1,$2) as r", [owner, query]))[0].r;
   const summary = await read("a");
   ok(summary.total === 1);
+  ok(summary.activeTotal === 1);
   ok(summary.groups.length === 1);
   ok(summary.buckets[0].count === 1);
   const cards = await read("a", {

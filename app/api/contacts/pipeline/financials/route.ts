@@ -58,6 +58,10 @@ export const GET = withApiHandler(async (request) => {
     available: true,
     buckets: result.buckets,
     contacts,
+    values: Object.fromEntries(
+      Object.entries(result.values).filter(([id]) => ids.includes(id)),
+    ),
+    overview: result.overview,
   });
   response.headers.set("Cache-Control", "private, no-store");
   return response;

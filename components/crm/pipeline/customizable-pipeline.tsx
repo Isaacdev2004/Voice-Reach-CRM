@@ -1,5 +1,9 @@
 "use client";
 import Link from "next/link";
+import { AddContactModal } from "@/components/crm/add-contact-modal";
+import { ContactAvatar } from "@/components/crm/contact-avatar";
+import { phoneToTelUri } from "@/lib/phone";
+import { PipelineGlyph } from "./pipeline-glyph";
 import { GrowthContactLink } from "@/components/growth/access";
 import "./pipeline.css";
 import { useRouter } from "next/navigation";
@@ -32,6 +36,11 @@ const money = (cents: number) =>
     currency: "USD",
     maximumFractionDigits: 0,
   }).format(cents / 100);
+type CardContext = {
+  followup?: { title: string; date: string } | null;
+  appointment?: { title: string; date: string } | null;
+  campaigns?: { name: string; status: string }[];
+};
 type Card = ApiContact & { pipelineVersion: number; pipelineStageId: string };
 type Summary = {
   ownerId: string;
@@ -40,6 +49,8 @@ type Summary = {
   groups: { key: string; label: string; count: number }[];
   groupPages: number;
   total: number;
+  activeTotal?: number;
+  capabilities?: { tags: boolean };
   buckets: { stageId: string; groupKey: string; count: number }[];
 };
 const initial = (): SavedPipelineView => ({
@@ -59,6 +70,12 @@ async function get(path: string) {
 }
 export function CustomizablePipeline({ query }: { query: string }) {
   const router = useRouter();
+  const [adding, setAdding] = useState(false),
+    [draggingId, setDraggingId] = useState<string | null>(null),
+    [dropTarget, setDropTarget] = useState<string | null>(null);
+  const listParams = new URLSearchParams(query);
+  listParams.set("view", "list");
+  const listHref = `/dashboard/contacts?${listParams}`;
   const dialogRef = useRef<HTMLElement>(null);
   const { user } = useUser(),
     owner = user?.id;
@@ -76,6 +93,13 @@ export function CustomizablePipeline({ query }: { query: string }) {
   const [financials, setFinancials] = useState<{
     buckets: Record<string, Totals>;
     contacts: Record<string, Totals>;
+    overview?: {
+      estimatedTransactionValueCents: number;
+      potentialNetCents: number;
+      upcomingClosings: number;
+      knownValueRecords: number;
+      recordCount: number;
+    };
   } | null>(null);
   useEffect(() => {
     if (!settings) return;
@@ -114,6 +138,11 @@ export function CustomizablePipeline({ query }: { query: string }) {
   } | null>(null);
   const lock = useRef(false),
     dragged = useRef<Card | null>(null);
+  useEffect(() => {
+    if (!notice || notice === "Saving…") return;
+    const timeout = setTimeout(() => setNotice(""), 4000);
+    return () => clearTimeout(timeout);
+  }, [notice]);
   const params = new URLSearchParams(query);
   for (const key of [...params.keys()])
     if (
@@ -141,6 +170,15 @@ export function CustomizablePipeline({ query }: { query: string }) {
       .then((data) => {
         if (!canceled && data.ownerId === owner) {
           setSummary(data);
+          if (
+            data.capabilities?.tags === false &&
+            new URLSearchParams(key).get("groupBy") === "tags"
+          ) {
+            setView((v) => ({ ...v, groupBy: "none" }));
+            setNotice(
+              "Tags are not available here. Showing all relationships.",
+            );
+          }
           if (data.groups?.length)
             setView((v) =>
               v.expandedGroups
@@ -199,7 +237,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
         const body = await r.json();
         if (!r.ok || !body.success || body.ownerId !== owner)
           throw Error(body.error ?? "Save could not be confirmed.");
-        setNotice("Saved. No messages sent or commissions confirmed.");
+        setNotice("Saved.");
         setRevision((x) => x + 1);
         notifyContactsChanged();
         return body;
@@ -250,7 +288,8 @@ export function CustomizablePipeline({ query }: { query: string }) {
         throw Error(body.error ?? "View not saved.");
       setSaved(views);
       setUpdated(body.updatedAt);
-      setNotice("View saved across sessions.");
+      setNotice("View saved.");
+      setSettings(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "View not saved.");
     } finally {
@@ -289,21 +328,84 @@ export function CustomizablePipeline({ query }: { query: string }) {
       aria-label="Personalized contact pipeline"
       className="pipeline-workspace space-y-4"
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <header className="pipeline-editorial">
         <div>
-          <h2 className="font-serif text-2xl">Your relationship pipeline</h2>
-          <p className="text-sm text-taupe">
-            Organize your relationships. Your existing lifecycle and campaign
-            protections stay in place.
-          </p>
+          <p className="pipeline-eyebrow">MYARI · YOUR RELATIONSHIPS</p>
+          <h1>Relationships in motion.</h1>
+          <p className="pipeline-tagline">Every connection holds potential.</p>
         </div>
-        <button className="btn-secondary" onClick={() => setSettings(true)}>
-          Pipeline Settings
-        </button>
+        <img
+          src="/brand/marketing/public-architectural-hero.webp"
+          width="160"
+          height="92"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="pipeline-editorial-photo"
+        />
+      </header>
+      <div className="pipeline-overview" aria-label="Pipeline overview">
+        <Metric
+          icon="briefcase"
+          title="Active opportunities"
+          value={
+            summary?.activeTotal === undefined
+              ? "—"
+              : String(summary.activeTotal)
+          }
+          detail="Contacts matching this view"
+        />
+        <Metric
+          icon="home"
+          title="Estimated transaction value"
+          value={
+            financials?.overview
+              ? financials.overview.recordCount > 0 &&
+                financials.overview.knownValueRecords === 0
+                ? "—"
+                : money(financials.overview.estimatedTransactionValueCents)
+              : "—"
+          }
+          detail="Current groups · recorded open sales"
+        />
+        <Metric
+          icon="coin"
+          title="Potential commissions"
+          value={
+            financials?.overview
+              ? money(financials.overview.potentialNetCents)
+              : "—"
+          }
+          detail="Net estimates · not earned income"
+        />
+        <Metric
+          icon="calendar"
+          title="Upcoming closings"
+          value={
+            financials?.overview
+              ? String(financials.overview.upcomingClosings)
+              : "—"
+          }
+          detail="Current groups · next 30 days"
+        />
       </div>
-      <div className="pipeline-filters">
+      <div className="pipeline-toolbar">
+        <div
+          role="group"
+          aria-label="Contacts view"
+          className="pipeline-view-switch"
+        >
+          <Link href={listHref}>
+            <PipelineGlyph name="list" />
+            List
+          </Link>
+          <button type="button" aria-pressed="true">
+            <PipelineGlyph name="board" />
+            Pipeline
+          </button>
+        </div>
         <form
-          className="flex gap-2"
+          className="pipeline-search"
           onSubmit={(e) => {
             e.preventDefault();
             const input = new FormData(e.currentTarget);
@@ -312,33 +414,86 @@ export function CustomizablePipeline({ query }: { query: string }) {
             router.push(`/dashboard/contacts?${next}`);
           }}
         >
-          <label>
-            Search contacts
-            <input
-              name="search"
-              defaultValue={new URLSearchParams(query).get("search") ?? ""}
-            />
-          </label>
-          <button type="submit">Search</button>
+          <button type="submit" aria-label="Search">
+            <PipelineGlyph name="search" />
+          </button>
+          <input
+            aria-label="Search contacts"
+            name="search"
+            type="search"
+            placeholder="Search relationships"
+            defaultValue={new URLSearchParams(query).get("search") ?? ""}
+          />
         </form>
-        <label>
-          Lifecycle
-          <select
-            value={new URLSearchParams(query).get("segment") ?? "all"}
-            onChange={(e) => {
+        <details className="pipeline-filter-menu">
+          <summary>
+            <PipelineGlyph name="filter" />
+            Filters
+          </summary>
+          <form
+            className="pipeline-filter-panel"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
               const next = new URLSearchParams(query);
-              next.set("segment", e.target.value);
+              for (const field of ["segment", "category", "source", "sort"]) {
+                const value = String(data.get(field) ?? "");
+                if (!value || value === "all") next.delete(field);
+                else next.set(field, value);
+              }
               router.push(`/dashboard/contacts?${next}`);
+              e.currentTarget.closest("details")?.removeAttribute("open");
             }}
           >
-            <option value="all">All stages</option>
-            <option value="cold-lead">Cold leads</option>
-            <option value="active-lead">Active leads</option>
-            <option value="past-client">Past clients</option>
-          </select>
-        </label>
-        <label>
-          Divide by{" "}
+            <label>
+              Lifecycle
+              <select
+                name="segment"
+                aria-label="Lifecycle"
+                defaultValue={
+                  new URLSearchParams(query).get("segment") ?? "all"
+                }
+              >
+                <option value="all">All stages</option>
+                <option value="cold-lead">Cold leads</option>
+                <option value="active-lead">Active leads</option>
+                <option value="past-client">Past clients</option>
+              </select>
+            </label>
+            <label>
+              Category
+              <input
+                name="category"
+                placeholder="Any existing category"
+                defaultValue={new URLSearchParams(query).get("category") ?? ""}
+              />
+            </label>
+            <label>
+              Lead source
+              <input
+                name="source"
+                placeholder="Any recorded source"
+                defaultValue={new URLSearchParams(query).get("source") ?? ""}
+              />
+            </label>
+            <label>
+              Sort
+              <select
+                name="sort"
+                defaultValue={
+                  new URLSearchParams(query).get("sort") ?? "name-asc"
+                }
+              >
+                <option value="name-asc">Name A–Z</option>
+                <option value="name-desc">Name Z–A</option>
+                <option value="recent">Most recent</option>
+              </select>
+            </label>
+            <button className="btn-primary">Apply filters</button>
+          </form>
+        </details>
+        <label className="pipeline-select">
+          <span>Divide by</span>
           <select
             aria-label="Divide by"
             value={view.groupBy}
@@ -350,20 +505,26 @@ export function CustomizablePipeline({ query }: { query: string }) {
           >
             {[
               ["none", "Ungrouped"],
-              ["relationship", "Buyer, seller & rental"],
-              ["category", "Contact category"],
+              ["relationship", "Relationship"],
+              ["category", "Category"],
               ["source", "Lead source"],
               ["tags", "Tags"],
-            ].map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
+            ]
+              .filter(
+                ([id]) =>
+                  id !== "tags" || summary?.capabilities?.tags !== false,
+              )
+              .map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
           </select>
         </label>
-        <label>
-          Saved view{" "}
+        <label className="pipeline-select pipeline-saved-select">
+          <span>Views</span>
           <select
+            aria-label="Saved view"
             value={saved.some((v) => v.id === view.id) ? view.id : ""}
             onChange={(e) => {
               const found = saved.find((v) => v.id === e.target.value);
@@ -378,9 +539,49 @@ export function CustomizablePipeline({ query }: { query: string }) {
             ))}
           </select>
         </label>
-        <span className="text-sm">
-          {summary?.total ?? "—"} distinct contacts
+        <button
+          className="pipeline-toolbar-action"
+          aria-label="Save current view"
+          title="Name and save this view"
+          onClick={() => setSettings(true)}
+        >
+          <PipelineGlyph name="save" />
+          <span>Save view</span>
+        </button>
+        <button
+          className="pipeline-toolbar-action"
+          aria-label="Pipeline Settings"
+          onClick={() => setSettings(true)}
+        >
+          <PipelineGlyph name="tune" />
+          <span>Personalize</span>
+        </button>
+        <button
+          className="btn-primary pipeline-add"
+          onClick={() => setAdding(true)}
+        >
+          <PipelineGlyph name="add" />
+          Add contact
+        </button>
+      </div>
+      <div className="pipeline-board-caption">
+        <span>
+          {summary?.total ?? "—"}{" "}
+          {summary?.total === 1 ? "relationship" : "relationships"} in this view
         </span>
+        <details className="pipeline-help">
+          <summary>
+            <PipelineGlyph name="info" />
+            <span>About this view</span>
+          </summary>
+          <p>
+            Stage moves do not send messages, enroll campaigns or confirm
+            income. Financial summaries use actual transaction records in the
+            current groups. Estimates are not earned income; received amounts
+            can also be included in earned totals. SMS requires approved
+            registration and activation.
+          </p>
+        </details>
       </div>
       {view.groupBy === "tags" && (
         <p className="text-sm text-taupe">
@@ -395,7 +596,8 @@ export function CustomizablePipeline({ query }: { query: string }) {
         </p>
       )}
       {notice && (
-        <p role="status" className="text-sm">
+        <p role="status" className="pipeline-toast">
+          <PipelineGlyph name={busy ? "save" : "check"} />
           {notice}
         </p>
       )}
@@ -425,18 +627,15 @@ export function CustomizablePipeline({ query }: { query: string }) {
       )}
       {summary?.configured && (
         <p className="text-sm text-taupe md:hidden">
-          Swipe across to see each stage. Use a contact’s Move to menu to update
-          its stage.
+          Swipe across to see each stage. Open a contact’s More actions menu to
+          change its stage.
         </p>
       )}
       {summary?.groups.map((group) => (
-        <section
-          key={group.key}
-          className="rounded-2xl border border-bronze/15 bg-ivory p-3"
-        >
+        <section key={group.key} className="pipeline-group">
           <button
             aria-expanded={expanded.includes(group.key)}
-            className="mb-3 flex w-full items-center justify-between text-left"
+            className="pipeline-group-heading"
             onClick={() =>
               setView((v) => ({
                 ...v,
@@ -446,14 +645,18 @@ export function CustomizablePipeline({ query }: { query: string }) {
               }))
             }
           >
-            <span className="font-serif text-xl">{group.label}</span>
+            <span className="pipeline-group-title">
+              <PipelineGlyph name="chevron" />
+              {group.label}
+            </span>
             <span>
-              {group.count} contacts ·{" "}
+              {group.count}{" "}
+              {group.count === 1 ? "relationship" : "relationships"} ·{" "}
               {expanded.includes(group.key) ? "Collapse" : "Expand"}
             </span>
           </button>
           {expanded.includes(group.key) && (
-            <div className="flex items-start gap-3 overflow-x-auto pb-3">
+            <div className="pipeline-columns">
               {summary.stages.map((stage) => {
                 const collapsed = view.collapsedStages.includes(stage.id),
                   count =
@@ -463,28 +666,50 @@ export function CustomizablePipeline({ query }: { query: string }) {
                 return (
                   <div
                     key={stage.id}
-                    className={collapsed ? "w-20 shrink-0" : "w-80 shrink-0"}
-                    onDragOver={(e) => e.preventDefault()}
+                    data-stage-id={stage.id}
+                    data-drop={
+                      dropTarget === stage.id && draggingId ? "true" : "false"
+                    }
+                    className={
+                      collapsed
+                        ? "pipeline-column pipeline-column--collapsed"
+                        : "pipeline-column"
+                    }
+                    style={
+                      {
+                        "--stage-color": stage.color,
+                      } as import("react").CSSProperties
+                    }
+                    onDragOver={(e) => {
+                      if (dragged.current) {
+                        e.preventDefault();
+                        setDropTarget(stage.id);
+                      }
+                    }}
+                    onDragLeave={(e) => {
+                      if (
+                        !e.currentTarget.contains(
+                          e.relatedTarget as Node | null,
+                        )
+                      )
+                        setDropTarget(null);
+                    }}
                     onDrop={(e) => {
                       e.preventDefault();
                       const card = dragged.current;
                       dragged.current = null;
+                      setDraggingId(null);
+                      setDropTarget(null);
                       if (card) void move(card, stage.id);
                     }}
                   >
-                    <div
-                      className="flex items-center justify-between gap-2 rounded-xl p-3"
-                      style={{
-                        background: `color-mix(in srgb, ${stage.color} 22%, #fffef9)`,
-                        borderTop: `3px solid ${stage.color}`,
-                        color: "#302b26",
-                      }}
-                    >
+                    <div className="pipeline-stage-header">
                       <button
                         title={stage.name}
                         aria-label={
                           collapsed ? `Expand ${stage.name}` : undefined
                         }
+                        className="pipeline-stage-toggle"
                         aria-expanded={!collapsed}
                         onClick={() =>
                           update({
@@ -496,9 +721,12 @@ export function CustomizablePipeline({ query }: { query: string }) {
                           })
                         }
                       >
-                        {collapsed ? "+" : stage.name}
+                        <span className="pipeline-stage-dot" />
+                        <span className="pipeline-stage-name">
+                          {stage.name}
+                        </span>
                       </button>
-                      <span>{count}</span>
+                      <span className="pipeline-stage-count">{count}</span>
                     </div>
                     {!collapsed && (
                       <Bucket
@@ -513,8 +741,15 @@ export function CustomizablePipeline({ query }: { query: string }) {
                         totals={financials?.buckets[`${group.key}|${stage.id}`]}
                         count={count}
                         busy={busy}
+                        onAdd={
+                          stage.is_system && stage.system_stage === "cold-lead"
+                            ? () => setAdding(true)
+                            : undefined
+                        }
                         onDrag={(card) => {
                           dragged.current = card;
+                          setDraggingId(card?.id ?? null);
+                          if (!card) setDropTarget(null);
                         }}
                         onMove={move}
                       />
@@ -545,6 +780,15 @@ export function CustomizablePipeline({ query }: { query: string }) {
           </button>
         </div>
       )}
+      <AddContactModal
+        open={adding}
+        onClose={() => setAdding(false)}
+        openProfileAfterSave={false}
+        onSuccess={() => {
+          setAdding(false);
+          setRevision((v) => v + 1);
+        }}
+      />
       {settings && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-black/30"
@@ -591,25 +835,47 @@ export function CustomizablePipeline({ query }: { query: string }) {
                 "type",
                 "property",
                 "value",
+                "transactionValue",
                 "commission",
+                "followup",
+                "appointment",
+                "campaign",
                 "activity",
                 "tags",
-              ].map((field) => (
-                <label key={field} className="mr-4 inline-flex gap-2">
-                  <input
-                    type="checkbox"
-                    checked={view.fields.includes(field as never)}
-                    onChange={(e) =>
-                      update({
-                        fields: e.target.checked
-                          ? [...view.fields, field as never]
-                          : view.fields.filter((x) => x !== field),
-                      })
+              ]
+                .filter(
+                  (field) =>
+                    field !== "tags" || summary?.capabilities?.tags !== false,
+                )
+                .map((field) => (
+                  <label key={field} className="mr-4 inline-flex gap-2">
+                    <input
+                      type="checkbox"
+                      checked={view.fields.includes(field as never)}
+                      onChange={(e) =>
+                        update({
+                          fields: e.target.checked
+                            ? [...view.fields, field as never]
+                            : view.fields.filter((x) => x !== field),
+                        })
+                      }
+                    />
+                    {
+                      {
+                        type: "Client type",
+                        property: "Property address",
+                        value: "Recorded budget",
+                        transactionValue: "Transaction value",
+                        commission: "Commission estimates",
+                        followup: "Next follow-up",
+                        appointment: "Upcoming appointment",
+                        campaign: "Campaign status",
+                        activity: "Last communication",
+                        tags: "Tags",
+                      }[field]
                     }
-                  />
-                  {field}
-                </label>
-              ))}
+                  </label>
+                ))}
             </fieldset>
             <p className="my-3 text-sm text-taupe">
               Agent assignment, priority, appointments and communication status
@@ -790,6 +1056,7 @@ function Bucket({
   busy,
   onDrag,
   onMove,
+  onAdd,
 }: {
   owner: string;
   stage: Stage;
@@ -804,6 +1071,7 @@ function Bucket({
   busy: boolean;
   onDrag: (card: Card | null) => void;
   onMove: (card: Card, stage: string) => Promise<void>;
+  onAdd?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null),
     [visible, setVisible] = useState(false),
@@ -842,20 +1110,52 @@ function Bucket({
       canceled = true;
     };
   }, [visible, owner, query, stage.id, group, page, revision]);
+  const [cardValues, setCardValues] = useState<
+    Record<string, { potential: number; pending: number; closed: number }>
+  >({});
+  const [contexts, setContexts] = useState<Record<string, CardContext>>({});
+  useEffect(() => {
+    let canceled = false;
+    setContexts({});
+    if (
+      !cards.length ||
+      !view.fields.some((f) =>
+        ["followup", "appointment", "campaign"].includes(f),
+      )
+    )
+      return;
+    get(
+      `/api/contacts/pipeline/card-context?ids=${cards.map((c) => c.id).join(",")}`,
+    )
+      .then((data) => {
+        if (!canceled && data.ownerId === owner) setContexts(data.contexts);
+      })
+      .catch(() => {});
+    return () => {
+      canceled = true;
+    };
+  }, [cards, owner, view.fields]);
   const [cardCommissions, setCardCommissions] = useState<
     Record<string, Totals>
   >({});
   useEffect(() => {
     let canceled = false;
     setCardCommissions({});
-    if (!cards.length || !view.fields.includes("commission")) return;
+    setCardValues({});
+    if (
+      !cards.length ||
+      !view.fields.some((f) => f === "commission" || f === "transactionValue")
+    )
+      return;
     const params = new URLSearchParams(query);
     params.set("groups", JSON.stringify([group]));
     params.set("contactIds", JSON.stringify(cards.map((c) => c.id)));
     get(`/api/contacts/pipeline/financials?${params}`)
       .then((data) => {
-        if (!canceled && data.available && data.ownerId === owner)
+        if (!canceled && data.available && data.ownerId === owner) {
           setCardCommissions(data.contacts);
+          setCardValues(data.values ?? {});
+        }
       })
       .catch(() => {});
     return () => {
@@ -863,9 +1163,9 @@ function Bucket({
     };
   }, [cards, group, query, owner, view.fields]);
   return (
-    <div ref={ref} className="min-h-24 space-y-3 pt-3">
+    <div ref={ref} className="pipeline-column-content">
       {totals && (
-        <div className="rounded-xl bg-white/60 p-3 text-sm">
+        <div className="pipeline-column-financials">
           <p>
             Potential {money(totals.potential)} · Pending{" "}
             {money(totals.pending)}
@@ -873,91 +1173,45 @@ function Bucket({
           <p>
             Earned {money(totals.earned)} · Received {money(totals.received)}
           </p>
-          <p className="text-xs text-taupe">
-            Net amounts from recorded transactions. Earned and received overlap.
-          </p>
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
-      {[
-        ...cards.filter(
-          (card) => !optimistic || card.id !== optimistic.card.id,
-        ),
-        ...(optimistic?.to === stage.id ? [optimistic.card] : []),
-      ].map((card) => (
-        <article
-          key={card.id}
-          draggable={!busy}
-          onDragStart={(e) => {
-            e.dataTransfer.setData("text/plain", card.id);
-            onDrag(card);
-          }}
-          onDragEnd={() => onDrag(null)}
-          className="rounded-xl border border-bronze/15 bg-white p-4 shadow-sm"
-        >
-          <Link
-            href={`/dashboard/contacts/${card.id}`}
-            className="font-semibold text-ink"
-          >
-            {card.first_name} {card.last_name}
-          </Link>
-          {view.fields.includes("type") && (
-            <p className="text-sm text-taupe">{card.lead_type ?? card.type}</p>
-          )}
-          {view.fields.includes("property") && card.property_address && (
-            <p className="mt-2 text-sm">{card.property_address}</p>
-          )}
-          {view.fields.includes("value") && card.budget != null && (
-            <p className="text-sm">Recorded budget: {String(card.budget)}</p>
-          )}
-          {view.fields.includes("activity") && (
-            <p className="text-sm">
-              Last activity:{" "}
-              {card.last_contacted ?? card.last_engagement_at ?? "Not recorded"}
-            </p>
-          )}
-          {view.fields.includes("tags") && card.tags?.length ? (
-            <p className="text-sm text-taupe">{card.tags.join(" · ")}</p>
-          ) : null}
-          {view.fields.includes("commission") && cardCommissions?.[card.id] && (
-            <p className="mt-2 text-sm">
-              Potential {money(cardCommissions[card.id].potential)} · Pending{" "}
-              {money(cardCommissions[card.id].pending)}
-              <br />
-              Earned {money(cardCommissions[card.id].earned)} · Received{" "}
-              {money(cardCommissions[card.id].received)}
-            </p>
-          )}
-          <label className="mt-3 block text-sm">
-            Move to
-            <select
-              className="mt-1 w-full"
-              aria-label={`Move ${card.first_name}`}
-              value={stage.id}
-              disabled={busy}
-              onChange={(e) => void onMove(card, e.target.value)}
-            >
-              {stages.map((s) => (
-                <option value={s.id} key={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {view.density === "expanded" && (
-            <div className="mt-3 flex flex-wrap gap-3 text-sm">
-              <Link href={`/dashboard/contacts/${card.id}`}>
-                Details, notes & tasks
-              </Link>
-              <GrowthContactLink contactId={card.id} />
-            </div>
-          )}
-        </article>
-      ))}
-      {count === 0 && (
-        <p className="p-3 text-sm text-taupe">
-          Room for the next relationship.
-        </p>
+      <div className="pipeline-column-scroll">
+        {error && <p role="alert">{error}</p>}
+        {[
+          ...cards.filter(
+            (card) => !optimistic || card.id !== optimistic.card.id,
+          ),
+          ...(optimistic?.to === stage.id ? [optimistic.card] : []),
+        ].map((card) => (
+          <PipelineContactCard
+            key={card.id}
+            card={card}
+            stage={stage}
+            stages={stages}
+            view={view}
+            busy={busy}
+            totals={cardCommissions[card.id]}
+            value={cardValues[card.id]}
+            context={contexts[card.id]}
+            onDrag={onDrag}
+            onMove={onMove}
+          />
+        ))}
+        {count === 0 && (
+          <div className="pipeline-empty">
+            <span>
+              <PipelineGlyph name="board" />
+            </span>
+            <p>Room for your next opportunity.</p>
+            <small>Move a relationship here when you’re ready.</small>
+          </div>
+        )}
+      </div>
+      {onAdd && (
+        <button className="pipeline-column-add" onClick={onAdd}>
+          <PipelineGlyph name="add" />
+          Add contact
+        </button>
       )}
       {count > 25 && (
         <div className="flex items-center justify-between gap-2 text-sm">
@@ -977,4 +1231,262 @@ function Bucket({
       )}
     </div>
   );
+}
+
+function Metric({
+  icon,
+  title,
+  value,
+  detail,
+}: {
+  icon: Parameters<typeof PipelineGlyph>[0]["name"];
+  title: string;
+  value: string;
+  detail: string;
+}) {
+  return (
+    <div className="pipeline-metric">
+      <span className="pipeline-metric-icon">
+        <PipelineGlyph name={icon} />
+      </span>
+      <div>
+        <p>{title}</p>
+        <strong>{value}</strong>
+        <small>{detail}</small>
+      </div>
+    </div>
+  );
+}
+function PipelineContactCard({
+  card,
+  stage,
+  stages,
+  view,
+  busy,
+  totals,
+  value,
+  context,
+  onDrag,
+  onMove,
+}: {
+  card: Card;
+  stage: Stage;
+  stages: Stage[];
+  view: SavedPipelineView;
+  busy: boolean;
+  totals?: Totals;
+  value?: { potential: number; pending: number; closed: number };
+  context?: CardContext;
+  onDrag: (card: Card | null) => void;
+  onMove: (card: Card, stage: string) => Promise<void>;
+}) {
+  const name = `${card.first_name} ${card.last_name ?? ""}`.trim(),
+    href = `/dashboard/contacts/${card.id}`,
+    phone = phoneToTelUri(card.phone);
+  return (
+    <article
+      className={`pipeline-card pipeline-card--${view.density}`}
+      draggable={!busy}
+      onDragStart={(e) => {
+        if (
+          (e.target as HTMLElement).closest("a,button,input,select,summary")
+        ) {
+          e.preventDefault();
+          return;
+        }
+        e.dataTransfer.setData("text/plain", card.id);
+        onDrag(card);
+      }}
+      onDragEnd={() => onDrag(null)}
+    >
+      <div className="pipeline-card-heading">
+        <span className="pipeline-drag-handle" title="Drag to another stage">
+          <PipelineGlyph name="grip" />
+        </span>
+        <ContactAvatar
+          firstName={card.first_name || "?"}
+          lastName={card.last_name}
+          size="sm"
+          className="pipeline-avatar"
+        />
+        <div className="pipeline-card-identity">
+          <Link href={href}>{name || "Open contact"}</Link>
+          {view.fields.includes("type") && (
+            <span>{card.lead_type ?? card.type ?? "Relationship"}</span>
+          )}
+        </div>
+      </div>
+      <div className="pipeline-card-body">
+        {view.fields.includes("property") && card.property_address && (
+          <p className="pipeline-card-property">
+            <PipelineGlyph name="home" />
+            <span>{card.property_address}</span>
+          </p>
+        )}
+        {view.fields.includes("value") && card.budget != null && (
+          <p className="pipeline-card-value">
+            <span>Recorded budget</span>
+            <strong>
+              {Number.isFinite(Number(card.budget))
+                ? money(Math.round(Number(card.budget) * 100))
+                : String(card.budget)}
+            </strong>
+          </p>
+        )}
+        {view.fields.includes("transactionValue") && value && (
+          <p className="pipeline-card-value">
+            <span>Open sales estimate</span>
+            <strong>{money(value.potential + value.pending)}</strong>
+          </p>
+        )}
+        {view.fields.includes("commission") && totals && (
+          <div className="pipeline-card-commission">
+            <span>Potential net commission</span>
+            <strong>{money(totals.potential)}</strong>
+            {totals.pending > 0 && (
+              <small>Pending {money(totals.pending)}</small>
+            )}
+            {totals.earned > 0 && (
+              <small>
+                Earned {money(totals.earned)} · Received{" "}
+                {money(totals.received)}
+              </small>
+            )}
+          </div>
+        )}
+        {view.fields.includes("followup") && context?.followup && (
+          <p className="pipeline-card-dated">
+            <PipelineGlyph name="task" />
+            <span>
+              {context.followup.title}
+              <small>{localDate(context.followup.date)}</small>
+            </span>
+          </p>
+        )}
+        {view.fields.includes("appointment") && context?.appointment && (
+          <p className="pipeline-card-dated">
+            <PipelineGlyph name="calendar" />
+            <span>
+              {context.appointment.title}
+              <small>{localDate(context.appointment.date)}</small>
+            </span>
+          </p>
+        )}
+        {view.fields.includes("campaign") && context?.campaigns?.length ? (
+          <p className="pipeline-card-campaign">
+            <PipelineGlyph name="briefcase" />
+            <span>
+              {context.campaigns[0].name}
+              <small>
+                {context.campaigns[0].status} ·{" "}
+                {context.campaigns.length > 1
+                  ? `${context.campaigns.length} campaigns`
+                  : "Recorded campaign status"}
+              </small>
+            </span>
+          </p>
+        ) : null}
+        {view.fields.includes("activity") && (
+          <p className="pipeline-card-activity">
+            Last communication:{" "}
+            {card.last_contacted
+              ? localDate(card.last_contacted)
+              : "Not recorded"}
+          </p>
+        )}
+        {view.fields.includes("tags") && card.tags?.length ? (
+          <div className="pipeline-card-tags">
+            {card.tags.map((tag) => (
+              <span key={tag}>{tag}</span>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div
+        className="pipeline-card-actions"
+        aria-label={`Quick actions for ${name}`}
+      >
+        {phone && (
+          <a
+            href={`tel:${phone}`}
+            title="Call using your device"
+            aria-label={`Call ${name} using your device`}
+          >
+            <PipelineGlyph name="call" />
+          </a>
+        )}
+        {card.email && (
+          <a
+            href={`mailto:${encodeURIComponent(card.email.trim())}`}
+            title="Draft email in your email app"
+            aria-label={`Draft email to ${name}`}
+          >
+            <PipelineGlyph name="mail" />
+          </a>
+        )}
+        <Link
+          href={href}
+          title="Open notes and tasks"
+          aria-label={`Open notes and tasks for ${name}`}
+        >
+          <PipelineGlyph name="note" />
+        </Link>
+        <Link
+          href="/dashboard/calendar"
+          title="Open calendar"
+          aria-label="Open calendar"
+        >
+          <PipelineGlyph name="calendar" />
+        </Link>
+        <span className="pipeline-card-stage-label">{stage.name}</span>
+      </div>
+      <details
+        className="pipeline-card-overflow"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.currentTarget.open = false;
+            e.currentTarget.querySelector<HTMLElement>("summary")?.focus();
+          }
+        }}
+      >
+        <summary aria-label={`More actions for ${name}`} title="More actions">
+          <PipelineGlyph name="more" />
+        </summary>
+        <div className="pipeline-card-menu-panel">
+          <label>
+            Move to stage
+            <select
+              aria-label={`Move ${card.first_name}`}
+              value={stage.id}
+              disabled={busy}
+              onChange={(e) => void onMove(card, e.target.value)}
+            >
+              {stages.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Link href={href}>Open contact details</Link>
+          <GrowthContactLink contactId={card.id} />
+          <Link href="/dashboard/settings?tab=integrations">
+            SMS setup & registration
+          </Link>
+          <p>Stage changes do not send messages or confirm income.</p>
+        </div>
+      </details>
+    </article>
+  );
+}
+function localDate(value: string) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      }).format(date)
+    : "Date unavailable";
 }

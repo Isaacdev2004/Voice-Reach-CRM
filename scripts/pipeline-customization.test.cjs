@@ -97,6 +97,109 @@ const assert = require("node:assert/strict"),
     financial.pipelineFinancials(f.owner, [rows[0], rows[0]]),
   );
   checks++;
+  // Card context must use verified, owned records and bounded lookups only.
+  f.actor(f.owner);
+  const contextRoute = f.load("app/api/contacts/pipeline/card-context/route");
+  f.tables.contacts = [
+    { id: f.id(1), owner_id: f.owner },
+    { id: f.id(2), owner_id: "other" },
+  ];
+  f.tables.contact_tasks = [
+    {
+      id: f.id(31),
+      owner_id: f.owner,
+      contact_id: f.id(1),
+      title: "Synthetic follow-up",
+      due_at: "2027-01-04",
+      completed_at: null,
+    },
+    {
+      id: f.id(32),
+      owner_id: "other",
+      contact_id: f.id(1),
+      title: "PRIVATE",
+      due_at: "2027-01-01",
+      completed_at: null,
+    },
+  ];
+  f.tables.calendar_events = [
+    {
+      id: f.id(33),
+      owner_id: f.owner,
+      contact_id: f.id(1),
+      title: "Synthetic meeting",
+      starts_at: "2099-01-04",
+    },
+  ];
+  f.tables.campaign_recipients = [
+    { owner_id: f.owner, contact_id: f.id(1), campaign_id: f.id(34) },
+  ];
+  f.tables.campaigns = [
+    {
+      id: f.id(34),
+      owner_id: f.owner,
+      name: "Synthetic draft",
+      status: "draft",
+    },
+  ];
+  r = await contextRoute.GET(
+    new Request(
+      `https://myari.test/api/contacts/pipeline/card-context?ids=${f.id(1)},${f.id(2)}`,
+    ),
+  );
+  const context = await r.json();
+  ok(
+    r.status === 200 &&
+      context.contexts[f.id(1)].followup.title === "Synthetic follow-up",
+  );
+  ok(
+    !context.contexts[f.id(2)] && !JSON.stringify(context).includes("PRIVATE"),
+  );
+  ok(context.contexts[f.id(1)].appointment.title === "Synthetic meeting");
+  ok(context.contexts[f.id(1)].campaigns[0].status === "draft");
+  ok(r.headers.get("cache-control") === "private, no-store");
+  r = await contextRoute.GET(
+    new Request(
+      "https://myari.test/api/contacts/pipeline/card-context?ids=not-an-id",
+    ),
+  );
+  ok(r.status === 400);
+  r = await contextRoute.GET(
+    new Request(
+      `https://myari.test/api/contacts/pipeline/card-context?ids=${Array.from({ length: 51 }, (_, i) => f.id(i + 1)).join(",")}`,
+    ),
+  );
+  ok(r.status === 400);
+  f.tables.contact_tasks = Array.from({ length: 1001 }, (_, i) => ({
+    id: f.id(i + 100),
+    owner_id: f.owner,
+    contact_id: f.id(1),
+    title: "Bounded synthetic task",
+    due_at: "2027-01-04",
+    completed_at: null,
+  }));
+  r = await contextRoute.GET(
+    new Request(
+      `https://myari.test/api/contacts/pipeline/card-context?ids=${f.id(1)}`,
+    ),
+  );
+  ok((await r.json()).contexts[f.id(1)].followup === undefined);
+  delete process.env.PIPELINE_CUSTOMIZATION_ENABLED;
+  const before = f.calls.length;
+  r = await contextRoute.GET(
+    new Request(
+      `https://myari.test/api/contacts/pipeline/card-context?ids=${f.id(1)}`,
+    ),
+  );
+  ok(r.status === 404 && f.calls.length === before);
+  ok(amounts.overview.estimatedTransactionValueCents === base.salePriceCents);
+  ok(
+    amounts.values[f.id(1)].potential === base.salePriceCents &&
+      amounts.values[f.id(1)].closed === closed.salePriceCents,
+  );
+  ok(
+    amounts.overview.potentialNetCents === amounts.contacts[f.id(1)].potential,
+  );
   console.log(
     JSON.stringify({
       result: "PASS",
