@@ -1,4 +1,5 @@
 "use client";
+import { DashboardBusinessStudio, DashboardClosingSignature } from "@/components/crm/dashboard-business-studio";
 import { GrowthDashboardCard } from "@/components/growth/workspace";
 import { CONTACT_PIPELINE_HREF } from "@/lib/contacts/pipeline";
 import { DashboardBriefing } from "@/components/crm/dashboard-briefing";
@@ -224,6 +225,7 @@ function OwnerDashboard() {
         <div className="dashboard-work-column">
           <DashboardBriefing />
           <DashboardRecentCampaignsTable />
+          <DashboardBusinessStudio />
         </div>
         <div className="dashboard-insights-column">
           <div className="dashboard-pulse-column">
@@ -234,6 +236,7 @@ function OwnerDashboard() {
           </div>
         </div>
       </div>
+      <DashboardClosingSignature />
     </div>
   );
 }
