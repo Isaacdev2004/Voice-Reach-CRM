@@ -655,8 +655,10 @@ export function CustomizablePipeline({ query }: { query: string }) {
             Add contact
           </button>
         </div>
-        <div className="pipeline-view-options">
-          <span className="pipeline-view-options-label">Your working view</span>
+        <div className="pipeline-secondary-toolbar">
+          <span className="pipeline-relationship-count">
+            {summary?.total ?? "—"} {summary?.total === 1 ? "relationship" : "relationships"} in this view
+          </span>
           <button
             type="button"
             aria-pressed={financialPrivacy}
@@ -678,13 +680,15 @@ export function CustomizablePipeline({ query }: { query: string }) {
             <PipelineGlyph name="focus" />
             {focusMode ? "Exit focus mode" : "Focus mode"}
           </button>
-        </div>
-        <div className="pipeline-board-caption">
-          <span>
-            {summary?.total ?? "—"}{" "}
-            {summary?.total === 1 ? "relationship" : "relationships"} in this
-            view
-          </span>
+          {view.groupBy === "none" && summary?.groups[0] && (
+            <button type="button" aria-expanded={expanded.includes(summary.groups[0].key)} onClick={() => {
+              const group = summary.groups[0].key;
+              setView(v => ({...v, expandedGroups: expanded.includes(group) ? expanded.filter(key => key !== group) : [...expanded, group]}));
+            }}>
+              <PipelineGlyph name="chevron" />
+              {expanded.includes(summary.groups[0].key) ? "Collapse board" : "Expand board"}
+            </button>
+          )}
           <details className="pipeline-help">
             <summary>
               <PipelineGlyph name="info" />
@@ -750,7 +754,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
         )}
         {summary?.groups.map((group) => (
           <section key={group.key} className="pipeline-group">
-            <button
+            {view.groupBy !== "none" && <button
               aria-expanded={expanded.includes(group.key)}
               className="pipeline-group-heading"
               onClick={() =>
@@ -771,7 +775,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
                 {group.count === 1 ? "relationship" : "relationships"} ·{" "}
                 {expanded.includes(group.key) ? "Collapse" : "Expand"}
               </span>
-            </button>
+            </button>}
             {expanded.includes(group.key) && (
               <div className="pipeline-columns">
                 {summary.stages.map((stage) => {
@@ -1427,7 +1431,7 @@ function Metric({
       <div>
         <p>{title}</p>
         <strong>{value}</strong>
-        <small>{detail}</small>
+        <small title={detail}>{detail}</small>
       </div>
     </div>
   );

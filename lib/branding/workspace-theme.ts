@@ -50,6 +50,14 @@ export const BRAND_PALETTES = [
     accentColor: "#9B7A49",
   },
   {
+    id: "parisian",
+    name: "The Parisian Collection",
+    description: "Pearl, blush, dusty rose and muted plum.",
+    primaryColor: "#905568",
+    secondaryColor: "#F9F5F4",
+    accentColor: "#B87985",
+  },
+  {
     id: "modern-estate",
     name: "The Modern Estate Collection",
     description: "Limestone, sage, eucalyptus and deep forest.",
@@ -126,16 +134,23 @@ export function workspaceTheme(colors: BrandColors) {
     secondary = HexColor.parse(colors.secondaryColor),
     accent = HexColor.parse(colors.accentColor);
   const estate = primary.toUpperCase() === "#405744" && secondary.toUpperCase() === "#E8EBE2" && accent.toUpperCase() === "#72836C";
+  const parisian = primary.toUpperCase() === "#905568" && secondary.toUpperCase() === "#F9F5F4" && accent.toUpperCase() === "#B87985";
   const tint = (color: string, amount: number) => hex(rgb(color).map((v, i) => v * amount + rgb("#F7F6F1")[i] * (1 - amount)));
   return {
+    "--workspace-pipeline-text": parisian ? "#35272C" : "#352F2B",
+    "--workspace-pipeline-financial": parisian ? "#492332" : "#443D32",
+    "--workspace-pipeline-muted": parisian ? "#716068" : "#60615B",
+    "--workspace-pipeline-line": parisian ? "#E8DCDD" : "#DCDDD4",
+    "--workspace-pipeline-hero": parisian ? "#F9F5F4" : "#F7F6F1",
+    "--workspace-pipeline-milestone": parisian ? "#F9F5F4" : "#F5F3EC",
     "--workspace-pipeline-ink": darkEnough(primary, 5.2),
-    "--workspace-pipeline-background": estate ? "#F7F6F1" : "#FAF8F3",
-    "--workspace-pipeline-cold-surface": estate ? "#E8EBE2" : tint(accent, .12),
-    "--workspace-pipeline-active-surface": estate ? "#DFE7DF" : tint(primary, .12),
-    "--workspace-pipeline-past-surface": estate ? "#E2E9E7" : tint(secondary, .38),
+    "--workspace-pipeline-background": parisian ? "#FAF7F6" : estate ? "#F7F6F1" : "#FAF8F3",
+    "--workspace-pipeline-cold-surface": parisian ? "#F5EAE3" : estate ? "#E8EBE2" : tint(accent, .12),
+    "--workspace-pipeline-active-surface": parisian ? "#F3E5E7" : estate ? "#DFE7DF" : tint(primary, .12),
+    "--workspace-pipeline-past-surface": parisian ? "#EEE7EF" : estate ? "#E2E9E7" : tint(secondary, .38),
     "--workspace-pipeline-cold-accent": darkEnough(accent, 3),
     "--workspace-pipeline-active-accent": darkEnough(primary, 3),
-    "--workspace-pipeline-past-accent": darkEnough(primary, 3),
+    "--workspace-pipeline-past-accent": parisian ? "#492332" : darkEnough(primary, 3),
     "--workspace-primary": primary,
     "--workspace-on-primary": readableText(primary),
     "--workspace-secondary": secondary,

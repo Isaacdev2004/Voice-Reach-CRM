@@ -208,7 +208,7 @@ const fs = require("node:fs"),
         );
         return res.end(fs.readFileSync("public" + url.pathname));
       }
-      if (["dm-serif-display.woff", "plus-jakarta-sans.woff", "plus-jakarta-sans-semibold.woff"].some(name => url.pathname === "/fonts/pipeline/" + name)) {
+      if (["bodoni-moda-400.woff", "bodoni-moda-500.woff", "dm-sans-400.woff", "dm-sans-500.woff"].some(name => url.pathname === "/fonts/pipeline/" + name)) {
         res.setHeader("content-type", "font/woff");
         return res.end(fs.readFileSync("public" + url.pathname));
       }
@@ -291,8 +291,8 @@ const fs = require("node:fs"),
     ok(!(await page.getByText("PRIVATE RECORD").count()));
     const hero = page.locator(".pipeline-editorial");
     ok(
-      (await hero.boundingBox()).height >= 130 &&
-        (await hero.boundingBox()).height <= 160,
+      (await hero.boundingBox()).height >= 105 &&
+        (await hero.boundingBox()).height <= 120,
     );
     await page
       .getByRole("button", { name: "Hide financial figures", exact: true })
@@ -302,6 +302,8 @@ const fs = require("node:fs"),
       .getByRole("button", { name: "Show financial figures", exact: true })
       .click();
     await page.getByRole("button", { name: "Focus mode", exact: true }).click();
+    ok(!(await page.locator(".pipeline-overview").isVisible()));
+    ok(!(await hero.isVisible()));
     await page.screenshot({
       path: "docs/pipeline-customization/screenshots/focus-desktop.png",
       fullPage: true,
@@ -387,8 +389,8 @@ const fs = require("node:fs"),
       const card = column.querySelector(".pipeline-card");
       return {
         tintedSurface: getComputedStyle(header).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(column).backgroundColor !== "rgb(255, 255, 255)",
-        editorial: getComputedStyle(column.querySelector(".pipeline-stage-toggle")).fontFamily.includes("MyARI Estate Serif"),
-        fontsLoaded: document.fonts.check('16px "MyARI Estate Serif"') && document.fonts.check('14px "MyARI Estate Sans"'),
+        editorial: getComputedStyle(column.querySelector(".pipeline-stage-toggle")).fontFamily.includes("MyARI Pipeline Serif"),
+        fontsLoaded: document.fonts.check('16px "MyARI Pipeline Serif"') && document.fonts.check('14px "MyARI Pipeline Sans"'),
         circular: getComputedStyle(avatar).borderRadius === "50%",
         stableCardHeight: getComputedStyle(card).flexShrink === "0",
       };
@@ -499,7 +501,7 @@ const fs = require("node:fs"),
     await page.addScriptTag({ path: require.resolve("axe-core") });
     const branding = f.load("lib/branding/workspace-theme");
     for (const palette of branding.BRAND_PALETTES.filter((p) =>
-      ["myari", "modern-estate", "emerald-luxury", "modern-navy", "rose-champagne"].includes(p.id),
+      ["myari", "parisian", "modern-estate", "emerald-luxury", "modern-navy", "rose-champagne"].includes(p.id),
     )) {
       const theme = branding.workspaceTheme(palette);
       await page.evaluate((theme) => {
@@ -601,6 +603,35 @@ const fs = require("node:fs"),
         ),
       );
     }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: "Pipeline Settings", exact: true }).click();
+    await page.getByLabel("Card layout").selectOption("compact");
+    await page.getByRole("button", { name: "Use suggested information for this layout", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    const densityMeasurements = [];
+    for (const palette of branding.BRAND_PALETTES.filter(p => ["myari", "parisian"].includes(p.id))) {
+      for (const [width,height] of [[1440,900],[1536,864],[1920,1080]]) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(theme => { for (const [key,value] of Object.entries(theme)) document.documentElement.style.setProperty(key,value); }, branding.workspaceTheme(palette));
+        await page.evaluate(() => { window.scrollTo(0,0); document.querySelectorAll(".pipeline-column-scroll").forEach(e => e.scrollTop=0); });
+        await page.evaluate(() => document.fonts.ready);
+        const measure = await page.evaluate(() => {
+          const board=document.querySelector(".pipeline-columns").getBoundingClientRect();
+          const scroll=document.querySelector(".pipeline-column-scroll").getBoundingClientRect();
+
+          const firstColumn=document.querySelector(".pipeline-column-scroll");
+          const visible=[...firstColumn.querySelectorAll(".pipeline-card")].filter(card=>card.getBoundingClientRect().bottom<=Math.min(scroll.bottom,innerHeight)+.5).length;
+          return { width:innerWidth,height:innerHeight,boardTop:Math.round(board.top),boardRatio:board.top/innerHeight,cardBounds:[...firstColumn.querySelectorAll(".pipeline-card")].slice(0,2).map(c=>({top:c.getBoundingClientRect().top,bottom:c.getBoundingClientRect().bottom,height:c.getBoundingClientRect().height,layout:c.className,text:c.innerText})),scrollBottom:scroll.bottom,fullyVisibleCompactCards:visible,heroHeight:document.querySelector(".pipeline-editorial").getBoundingClientRect().height };
+        });
+        await page.screenshot({path:"/tmp/parisian-density-debug.png",fullPage:true});
+        assert(measure.boardRatio<=.45, JSON.stringify(measure));
+        assert(measure.fullyVisibleCompactCards>=2, JSON.stringify(measure));
+        assert(measure.heroHeight>=105 && measure.heroHeight<=120);
+        densityMeasurements.push({palette:palette.id,...measure});checks++;
+        await page.screenshot({ path:`docs/pipeline-customization/screenshots/density-${palette.id}-${width}x${height}.png`, fullPage:true });
+      }
+    }
+    fs.writeFileSync("docs/pipeline-customization/screenshots/density-measurements.json",JSON.stringify(densityMeasurements,null,2));
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page
       .getByRole("link", { name: "Alex Morgan", exact: true })
