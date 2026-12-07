@@ -8,6 +8,7 @@ import { ContactAvatar } from "@/components/crm/contact-avatar";
 import { phoneToTelUri } from "@/lib/phone";
 import { PipelineGlyph } from "./pipeline-glyph";
 import { GrowthContactLink } from "@/components/growth/access";
+import "@/components/branding/workspace-editorial-fonts.css";
 import "./pipeline.css";
 import { useRouter } from "next/navigation";
 import {
