@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { MarketingPulseLibrary } from "./marketing-pulse-library";
 import Link from "next/link";
 import { LuxuryCard } from "@/components/crm/luxury-card";
 import { Icon } from "@/components/ui/icon";
@@ -13,6 +14,7 @@ import {
 } from "@/lib/dashboard/layout";
 import { engagementDisplay } from "@/lib/dashboard/engagement-display";
 import { getRotatingResourceArticle } from "@/lib/seo/resource-articles";
+import { editorialEdition } from "@/lib/marketing/editorial/library";
 import type { PulseStory } from "@/lib/marketing/pulse";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -91,6 +93,7 @@ function parsePercentValue(raw: string | undefined): number | null {
 }
 
 export function MarketingPulse() {
+  const [libraryOpen,setLibraryOpen]=useState(false);
   const [cards, setCards] = useState<PulseCard[]>([]);
   const [deliveryRate, setDeliveryRate] = useState<number | null>(null);
   const [rangeLabel, setRangeLabel] = useState("Last 30 days");
@@ -101,7 +104,8 @@ export function MarketingPulse() {
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const trend: PulseCard = { badge: "Trending", headline: "Make space for meaningful follow-ups", body: "Plan a thoughtful client check-in and review your message before sending.", href: "/dashboard/campaigns#campaign-builder", meta: "Evergreen education · MyARI" };
+    const edition = editorialEdition();
+    const trend: PulseCard = { badge: "Trending", headline: edition.tip.title, body: edition.tip.body, href: undefined, meta: `MyARI · Evergreen education · ${edition.date}` };
     const article = getRotatingResourceArticle();
 
     void (async () => {
@@ -159,6 +163,7 @@ export function MarketingPulse() {
           meta: `MyARI · ${article.publishedAt} · Evergreen guide`,
         },
       ]);
+      if (process.env.NEXT_PUBLIC_MARKETING_PULSE_EXTERNAL_REFRESH_ENABLED !== "true") return;
       try {
         const response = await fetch("/api/marketing/pulse", { signal: controller.signal });
         const edition = await response.json();
@@ -168,11 +173,27 @@ export function MarketingPulse() {
         const latest = verified[0];
         if (latest) setCards(current => current.map(card => card.badge === "Trending" ? {
           badge: "Trending", headline: latest.title, body: latest.summary, href: latest.url,
-          meta: `${latest.source} · ${latest.publishedAt.slice(0,10)} · National`,
+          meta: `${latest.source} · ${latest.dateKind === "updated" ? "Updated" : "Published"} ${latest.publishedAt.slice(0,10)} UTC · National`,
         } : card));
       } catch { /* Keep dated education and existing analytics if a publisher is unavailable. */ }
     })();
     return () => { active = false; controller.abort(); };
+  }, []);
+
+  useEffect(() => {
+    let previous = editorialEdition().date;
+    const update = () => {
+      const edition = editorialEdition();
+      if (edition.date === previous) return;
+      previous = edition.date;
+      setCards(current => current.map(card => card.badge === "Trending" && !card.href?.startsWith("https://") ? {
+        badge: "Trending", headline: edition.tip.title, body: edition.tip.body,
+        meta: `MyARI · Evergreen education · ${edition.date}`,
+      } : card));
+    };
+    const timer=window.setInterval(update,60000);
+    window.addEventListener("focus",update);
+    return ()=>{window.clearInterval(timer);window.removeEventListener("focus",update);};
   }, []);
 
   const trendCard = cards.find((c) => c.badge === "Trending");
@@ -180,12 +201,14 @@ export function MarketingPulse() {
   const insightCard = cards.find((c) => c.badge === "Insight");
 
   return (
+    <>
+    {libraryOpen&&<MarketingPulseLibrary onClose={()=>setLibraryOpen(false)}/>}
     <LuxuryCard padding="md" className={cn("h-full", DASHBOARD_SECTION_CARD)}>
       <div className={DASHBOARD_SECTION_HEADER}>
         <div>
-          <h2 className={cn(DASHBOARD_SECTION_TITLE, "dashboard-section-heading")}><Icon name="trending_up" />Marketing Pulse</h2>
+          <h2 className={cn(DASHBOARD_SECTION_TITLE, "dashboard-section-heading")}><span aria-hidden="true"><Icon name="trending_up" /></span>Marketing Pulse</h2>
           <p className={DASHBOARD_SECTION_SUBTITLE}>
-            Trends, performance, and curated insights for your outreach
+            Editorial ideas and workspace performance · <button type="button" className="min-h-6 underline underline-offset-2 focus-visible:outline focus-visible:outline-offset-2" onClick={()=>setLibraryOpen(true)}>Ideas &amp; drafts</button>
           </p>
         </div>
         <Link
@@ -197,7 +220,7 @@ export function MarketingPulse() {
         </Link>
       </div>
 
-      {stories.length > 0 && <details className="mb-2 text-[11px] text-slate-text"><summary className="cursor-pointer">Latest publisher edition · More stories</summary><ul className="max-h-64 overflow-y-auto space-y-3 py-3">{stories.map(story => <li key={story.url}><a href={story.url} target="_blank" rel="noopener noreferrer" className="underline">{story.title}</a><p>{story.source} · {story.publishedAt.slice(0,10)} · {story.coverage}</p><p>{story.summary}</p></li>)}</ul></details>}
+      {stories.length > 0 && <details className="mb-2 text-[11px] text-slate-text"><summary className="cursor-pointer">Latest publisher edition · More stories</summary><ul className="max-h-64 overflow-y-auto space-y-3 py-3">{stories.map(story => <li key={story.url}><a href={story.url} target="_blank" rel="noopener noreferrer" className="underline">{story.title}</a><p>{story.source} · {story.dateKind === "updated" ? "Updated" : "Published"} {story.publishedAt.slice(0,10)} UTC · {story.coverage}</p><p>{story.summary}</p></li>)}</ul></details>}
       <div className="dashboard-pulse-composition">
         <PulseTile href={trendCard?.href} className="dashboard-pulse-trend">
           <div className="dashboard-pulse-trend-copy">
@@ -260,5 +283,6 @@ export function MarketingPulse() {
         </Link>
       ) : null}
     </LuxuryCard>
+    </>
   );
 }

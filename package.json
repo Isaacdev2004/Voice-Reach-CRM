@@ -82,7 +82,8 @@
     "test:workspace-branding-browser": "node scripts/workspace-branding-browser.cjs",
     "test:pipeline-customization": "node scripts/pipeline-customization.test.cjs && node scripts/pipeline-customization-db.test.cjs",
     "test:pipeline-customization-browser": "node scripts/pipeline-customization-browser.cjs",
-    "test:marketing-pulse": "node scripts/marketing-pulse.test.cjs"
+    "test:marketing-pulse": "node scripts/marketing-pulse.test.cjs",
+    "test:marketing-pulse-browser": "node scripts/marketing-pulse-browser.cjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.3.5",

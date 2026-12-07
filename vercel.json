@@ -34,10 +34,6 @@
     {
       "path": "/api/dashboard/briefing/runner",
       "schedule": "*/15 * * * *"
-    },
-    {
-      "path": "/api/marketing/pulse/refresh",
-      "schedule": "0 */4 * * *"
     }
   ],
   "functions": {

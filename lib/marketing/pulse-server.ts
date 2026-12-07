@@ -20,8 +20,9 @@ async function retrieve(source: PulseSource) {
   return { stories: parsePublisherFeed(data.toString("utf8"), source), retrievedAt: new Date().toISOString() };
 }
 // Parsing completes before caching. A failed revalidation retains the last valid cache entry.
-const readers = PULSE_SOURCES.map(source => unstable_cache(() => retrieve(source), ["marketing-pulse-v1", source.id], { revalidate: 14400, tags: [PULSE_CACHE_TAG] }));
+const readers = PULSE_SOURCES.map(source => unstable_cache(() => retrieve(source), ["marketing-pulse-v1", source.id], { revalidate: 86400, tags: [PULSE_CACHE_TAG] }));
 export async function readMarketingPulse() {
+  if (process.env.MARKETING_PULSE_ZERO_COST_VERIFIED !== "true") return { stories: [], retrievedAt: null, coverage: "National", refreshHours: 24, unavailableSources: 0, budgetBlocked: true };
   const results = await Promise.allSettled(readers.map(read => read()));
   const successful = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
   const seen = new Set<string>();
@@ -29,5 +30,5 @@ export async function readMarketingPulse() {
     const key = story.title.toLowerCase().replace(/\W/g, "");
     if (seen.has(key)) return false; seen.add(key); return true;
   }).slice(0, 12);
-  return { stories, retrievedAt: successful.map(result => result.retrievedAt).sort().at(-1) ?? null, coverage: "National", refreshHours: 4, unavailableSources: results.filter(result => result.status === "rejected").length };
+  return { stories, retrievedAt: successful.map(result => result.retrievedAt).sort().at(-1) ?? null, coverage: "National", refreshHours: 24, unavailableSources: results.filter(result => result.status === "rejected").length };
 }

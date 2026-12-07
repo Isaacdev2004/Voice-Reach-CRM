@@ -100,6 +100,8 @@ export function WorkspaceBrandProvider({ children }: { children: ReactNode }) {
     </Branding.Provider>
   );
 }
+/** Read the same owner-bound identity already loaded for the workspace; no new request. */
+export function useWorkspaceBrandIdentity() { return useContext(Branding); }
 /** Carry the same authorized workspace variables into portals without a second theme store. */
 export function useWorkspaceBrandStyle() {
   const saved = useContext(Branding);

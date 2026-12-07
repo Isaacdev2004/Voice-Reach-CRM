@@ -1,4 +1,5 @@
 "use client";
+import { newsletterCampaign } from "@/lib/marketing/editorial/newsletter";
 import { draftFingerprint } from "@/lib/campaigns/draft-fingerprint";
 import { useAuth } from "@clerk/nextjs";
 import { useCampaignDraft } from "@/lib/hooks/use-campaign-draft";
@@ -100,7 +101,7 @@ export function CampaignBuilderPage() {
   useEffect(() => {
     if (!userId || recoveryOwner.current === userId) return;
     recoveryOwner.current = userId;
-    if (editId || searchParams.get("new") || searchParams.get("premium"))
+    if (editId || searchParams.get("new") || searchParams.get("premium") || searchParams.get("newsletter"))
       return;
     try {
       const pending = localStorage.getItem(
@@ -202,6 +203,21 @@ export function CampaignBuilderPage() {
   );
 
   useEffect(() => {
+    const newsletterId = searchParams.get("newsletter");
+    if (newsletterId && !editId) {
+      const next = newsletterCampaign(newsletterId, () => crypto.randomUUID());
+      if (!next) { showToast("That newsletter template is unavailable.", "error"); return; }
+      if (draftDirtyRef.current && !window.confirm("Replace unsaved edits with this newsletter? A local recovery copy is retained.")) return;
+      setNewDraftId(crypto.randomUUID());
+      setActivationKey(crypto.randomUUID());
+      setBaseReady(true);
+      setCampaign(next);
+      setDbCampaignId(null);
+      setCampaignStatus("editing");
+      router.replace("/dashboard/campaigns#campaign-builder", { scroll: false });
+      showToast("Newsletter draft ready. Review sender details and recipients before activation.");
+      return;
+    }
     const premium = searchParams.get("premium");
     const draft = premium
       ? PREMIUM_CAMPAIGN_DRAFTS.find((d) => d.revisionKey === premium)

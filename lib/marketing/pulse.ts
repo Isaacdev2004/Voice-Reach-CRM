@@ -4,7 +4,7 @@ export const PULSE_SOURCES = [
   { id: "cfpb", name: "Consumer Financial Protection Bureau", feed: "https://www.consumerfinance.gov/about-us/newsroom/feed/", host: "www.consumerfinance.gov" },
 ] as const;
 export type PulseSource = (typeof PULSE_SOURCES)[number];
-export type PulseStory = { title: string; summary: string; url: string; publishedAt: string; source: string; sourceId: string; coverage: "National" };
+export type PulseStory = { title: string; summary: string; url: string; publishedAt: string; source: string; sourceId: string; dateKind: "published" | "updated"; coverage: "National" };
 export function plainText(value: string, max = 240) {
   return value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]*>/g, " ").replace(/&(?:amp|lt|gt|quot|apos|nbsp);/g, entity => ({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&nbsp;": " " })[entity] ?? " ").replace(/[<>\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
@@ -24,10 +24,11 @@ export function parsePublisherFeed(xml: string, source: PulseSource, now = Date.
     if (url.protocol !== "https:" || url.hostname !== source.host || url.username || url.password || url.port) continue;
     url.hash = "";
     for (const key of [...url.searchParams.keys()]) if (/^utm_/i.test(key)) url.searchParams.delete(key);
-    const date = Date.parse(plainText(field(item, "pubDate") || field(item, "published") || field(item, "updated"), 100));
+    const published = field(item, "pubDate") || field(item, "published");
+    const date = Date.parse(plainText(published || field(item, "updated"), 100));
     if (!title || !Number.isFinite(date) || date > now + 300000 || seen.has(url.href)) continue;
     seen.add(url.href);
-    stories.push({ title, summary: plainText(field(item, "description") || field(item, "summary")), url: url.href, publishedAt: new Date(date).toISOString(), source: source.name, sourceId: source.id, coverage: "National" });
+    stories.push({ title, summary: plainText(field(item, "description") || field(item, "summary")), url: url.href, publishedAt: new Date(date).toISOString(), source: source.name, sourceId: source.id, dateKind: published ? "published" : "updated", coverage: "National" });
     if (stories.length >= 30) break;
   }
   if (!stories.length) throw new Error("No dated publisher stories");
