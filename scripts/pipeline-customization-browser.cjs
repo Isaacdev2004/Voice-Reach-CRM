@@ -282,7 +282,7 @@ const fs = require("node:fs"),
       (await page
         .getByRole("button", { name: "Personalize my pipeline" })
         .evaluate((button) => getComputedStyle(button).color)) ===
-        "rgb(0, 0, 0)",
+        "rgb(255, 255, 255)",
     );
     await page.getByRole("button", { name: "Personalize my pipeline" }).click();
     await page
@@ -388,7 +388,7 @@ const fs = require("node:fs"),
       const avatar = column.querySelector(".pipeline-avatar");
       const card = column.querySelector(".pipeline-card");
       return {
-        tintedSurface: getComputedStyle(header).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(column).backgroundColor !== "rgb(255, 255, 255)",
+        tintedSurface: getComputedStyle(header).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(column).backgroundImage.includes("linear-gradient"),
         editorial: getComputedStyle(column.querySelector(".pipeline-stage-toggle")).fontFamily.includes("MyARI Pipeline Serif"),
         fontsLoaded: document.fonts.check('16px "MyARI Pipeline Serif"') && document.fonts.check('14px "MyARI Pipeline Sans"'),
         circular: getComputedStyle(avatar).borderRadius === "50%",
@@ -397,6 +397,12 @@ const fs = require("node:fs"),
     });
     assert.deepEqual(boardPolish, { tintedSurface: true, editorial: true, fontsLoaded: true, circular: true, stableCardHeight: true });
     checks++;
+    const columns = await page.evaluate(() => {
+      const board=document.querySelector(".pipeline-columns").getBoundingClientRect();const cols=[...document.querySelectorAll(".pipeline-columns .pipeline-column")];
+      return { unusedRight:board.right-cols.at(-1).getBoundingClientRect().right, widths:cols.map(c=>c.getBoundingClientRect().width), decorative:[...document.querySelectorAll(".pipeline-column-motif")].every(e=>e.getAttribute("aria-hidden")==="true"&&getComputedStyle(e).pointerEvents==="none"),redundantLabels:document.querySelectorAll(".pipeline-card-stage-label").length };
+    });
+    assert(columns.unusedRight<=5 && columns.widths.every(w=>w>=300),JSON.stringify(columns));
+    assert(columns.decorative);assert.equal(columns.redundantLabels,0);checks++;
 
     await page
       .getByRole("button", { name: "Pipeline Settings", exact: true })
@@ -501,7 +507,7 @@ const fs = require("node:fs"),
     await page.addScriptTag({ path: require.resolve("axe-core") });
     const branding = f.load("lib/branding/workspace-theme");
     for (const palette of branding.BRAND_PALETTES.filter((p) =>
-      ["myari", "parisian", "modern-estate", "emerald-luxury", "modern-navy", "rose-champagne"].includes(p.id),
+      ["myari", "parisian", "modern-estate", "emerald-luxury", "modern-navy", "rose-champagne", "classic-monochrome"].includes(p.id),
     )) {
       const theme = branding.workspaceTheme(palette);
       await page.evaluate((theme) => {
@@ -579,7 +585,7 @@ const fs = require("node:fs"),
       (await page
         .getByRole("button", { name: "Save view", exact: true })
         .evaluate((button) => getComputedStyle(button).color)) ===
-        "rgb(0, 0, 0)",
+        "rgb(255, 255, 255)",
     );
     await page.evaluate(() => {
       document.documentElement.removeAttribute("style");
