@@ -420,6 +420,13 @@ const { chromium } = require("playwright"),
       assert.match(await page.locator(".signature-copy").innerText(), /THE MYARI PHILOSOPHY/);
       assert.equal(await page.locator(".signature-copy em").innerText(), "Reclaim your time.");
       await page.evaluate(() => document.fonts.ready);
+      await page.addScriptTag({ path: require.resolve("axe-core") });
+      const finishingViolations = await page.evaluate(async () => {
+        const results = await window.axe.run({ include: [".business-studio", ".dashboard-closing-signature"] }, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] } });
+        return results.violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) }));
+      });
+      assert.deepEqual(finishingViolations, [], "Dashboard additions must pass scoped WCAG checks");
+
       await page.screenshot({
         path: path.join(output, `dashboard-${width}.png`),
         fullPage: true,
