@@ -4,7 +4,6 @@ import Image from "next/image";
 import { useFinancialPrivacy } from "@/lib/hooks/use-financial-privacy";
 import { PipelineContactDrawer } from "./pipeline-contact-drawer";
 import { AddContactModal } from "@/components/crm/add-contact-modal";
-import { readableText } from "@/lib/branding/workspace-theme";
 import { ContactAvatar } from "@/components/crm/contact-avatar";
 import { phoneToTelUri } from "@/lib/phone";
 import { PipelineGlyph } from "./pipeline-glyph";
@@ -414,7 +413,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
       >
         <header className="pipeline-editorial">
           <div>
-            <p className="pipeline-eyebrow">MYARI · YOUR RELATIONSHIPS</p>
+            <p className="pipeline-eyebrow">MYARI / PIPELINE</p>
             <h1>Relationships in motion.</h1>
             <p className="pipeline-tagline">
               Every connection holds potential.
@@ -518,6 +517,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
             <summary>
               <PipelineGlyph name="filter" />
               Filters
+              {Array.from(new URLSearchParams(query)).filter(([key, value]) => ["segment", "category", "source", "type", "search", "compliance"].includes(key) && value && value !== "all").length > 0 ? " · Active" : ""}
             </summary>
             <form
               className="pipeline-filter-panel"
@@ -655,8 +655,10 @@ export function CustomizablePipeline({ query }: { query: string }) {
             Add contact
           </button>
         </div>
-        <div className="pipeline-view-options">
-          <span className="pipeline-view-options-label">Your working view</span>
+        <div className="pipeline-secondary-toolbar">
+          <span className="pipeline-relationship-count">
+            {summary?.total ?? "—"} {summary?.total === 1 ? "relationship" : "relationships"} in this view
+          </span>
           <button
             type="button"
             aria-pressed={financialPrivacy}
@@ -678,19 +680,22 @@ export function CustomizablePipeline({ query }: { query: string }) {
             <PipelineGlyph name="focus" />
             {focusMode ? "Exit focus mode" : "Focus mode"}
           </button>
-        </div>
-        <div className="pipeline-board-caption">
-          <span>
-            {summary?.total ?? "—"}{" "}
-            {summary?.total === 1 ? "relationship" : "relationships"} in this
-            view
-          </span>
+          {view.groupBy === "none" && summary?.groups[0] && (
+            <button type="button" aria-expanded={expanded.includes(summary.groups[0].key)} onClick={() => {
+              const group = summary.groups[0].key;
+              setView(v => ({...v, expandedGroups: expanded.includes(group) ? expanded.filter(key => key !== group) : [...expanded, group]}));
+            }}>
+              <PipelineGlyph name="chevron" />
+              {expanded.includes(summary.groups[0].key) ? "Collapse board" : "Expand board"}
+            </button>
+          )}
           <details className="pipeline-help">
             <summary>
               <PipelineGlyph name="info" />
               <span>About this view</span>
             </summary>
             <p>
+              Active filters can hide a relationship after its stage changes.
               Stage moves do not send messages, enroll campaigns or confirm
               income. Financial summaries use actual transaction records in the
               current groups. Estimates are not earned income; received amounts
@@ -749,7 +754,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
         )}
         {summary?.groups.map((group) => (
           <section key={group.key} className="pipeline-group">
-            <button
+            {view.groupBy !== "none" && <button
               aria-expanded={expanded.includes(group.key)}
               className="pipeline-group-heading"
               onClick={() =>
@@ -770,7 +775,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
                 {group.count === 1 ? "relationship" : "relationships"} ·{" "}
                 {expanded.includes(group.key) ? "Collapse" : "Expand"}
               </span>
-            </button>
+            </button>}
             {expanded.includes(group.key) && (
               <div className="pipeline-columns">
                 {summary.stages.map((stage) => {
@@ -784,6 +789,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
                     <div
                       key={stage.id}
                       data-stage-id={stage.id}
+                      data-stage-theme={stage.is_system && stage.color.toUpperCase() === ({ "cold-lead": "#9A7B4F", "active-lead": "#A77B58", "past-client": "#786A5A" }[stage.system_stage]) ? stage.system_stage : "custom"}
                       data-drop={
                         dropTarget === stage.id && draggingId ? "true" : "false"
                       }
@@ -795,7 +801,6 @@ export function CustomizablePipeline({ query }: { query: string }) {
                       style={
                         {
                           "--stage-color": stage.color,
-                          "--stage-ink": readableText(stage.color),
                         } as import("react").CSSProperties
                       }
                       onDragOver={(e) => {
@@ -1384,7 +1389,7 @@ function Bucket({
       {onAdd && (
         <button className="pipeline-column-add" onClick={onAdd}>
           <PipelineGlyph name="add" />
-          Add contact
+          Add relationship
         </button>
       )}
       {count > 25 && (
@@ -1426,7 +1431,7 @@ function Metric({
       <div>
         <p>{title}</p>
         <strong>{value}</strong>
-        <small>{detail}</small>
+        <small title={detail}>{detail}</small>
       </div>
     </div>
   );
@@ -1586,7 +1591,7 @@ function PipelineContactCard({
             </span>
           </p>
         ) : null}
-        {view.fields.includes("activity") && (
+        {view.fields.includes("activity") && card.last_contacted && (
           <p className="pipeline-card-activity">
             Last communication:{" "}
             {card.last_contacted
