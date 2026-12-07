@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict"),
   { fixture } = require("./campaign-audit/harness.cjs"),
-  { base, id } = require("./growth/fixtures.cjs");
+  { base, closed, id } = require("./growth/fixtures.cjs");
 const f = fixture(),
   m = f.load("lib/growth/model"),
   { growthJourney } = f.load("lib/growth/journey");
@@ -129,11 +129,82 @@ ok(
     planning: { ...goal.planning, rateBps: 10001 },
   }).success === false,
 );
+// Sales volume is a separate optional goal, counted only from confirmed actual sales.
+const volumeGoal = { ...goal, salesVolumeTargetCents: 100000000 };
+const goalRow = {
+  id: id(90),
+  owner_id: f.owner,
+  record_type: "goal",
+  payload: volumeGoal,
+  version: 1,
+  created_at: "2026-01-01",
+  updated_at: "2026-01-01",
+};
+const record = (n, p) => ({
+  id: id(n),
+  owner_id: f.owner,
+  record_type: "revenue",
+  payload: p,
+  version: 1,
+  created_at: "2026-01-01",
+  updated_at: "2026-01-01",
+});
+const volumeReport = m.growthReport(
+  [
+    record(91, { ...closed, reference: "Actual buyer sale" }),
+    record(92, {
+      ...closed,
+      reference: "Actual rental",
+      transactionType: "rental",
+      salePriceCents: 1000000,
+      commissionMethod: "flat",
+      commissionRateBps: null,
+      flatCommissionCents: 1000000,
+    }),
+    record(93, {
+      ...base,
+      reference: "Pending sale",
+      status: "pending",
+      salePriceCents: 90000000,
+    }),
+    record(94, {
+      ...closed,
+      reference: "Unknown sale value",
+      salePriceCents: null,
+      commissionMethod: "flat",
+      commissionRateBps: null,
+      flatCommissionCents: 1000000,
+    }),
+    record(95, {
+      ...closed,
+      reference: "Previous year",
+      actualCloseDate: "2025-03-01",
+    }),
+  ],
+  goalRow,
+  m.ReportQuery.parse({ year: 2026, period: "year" }),
+);
+ok(volumeReport.annual.salesVolumeCents === 40000000);
+ok(volumeReport.annual.salesVolumeProgress === 40);
+ok(volumeReport.annual.remainingSalesVolumeCents === 60000000);
+ok(volumeReport.annual.unvaluedSales === 1);
+ok(volumeReport.annual.closings === 3);
+ok(m.goalPlanning(volumeGoal).annualVolumeClosingsRequired === 3);
+ok(m.goalPlanning(volumeGoal).annualClosingsRequired === 4);
+ok(
+  m.GoalSchema.safeParse({ ...goal, salesVolumeTargetCents: -1 }).success ===
+    false,
+);
+ok(
+  m.GoalSchema.safeParse({ ...goal, salesVolumeTargetCents: null }).success ===
+    true,
+);
+ok(m.GoalSchema.safeParse(goal).success === true);
 console.log(
   JSON.stringify({
     result: "PASS",
     checks,
     scope:
-      "Planning uses original commission engine; deterministic milestones, pace, expected months, personal records, previous-period/weekly facts, missing history, timeline bounds and no automatic writes.",
+      "Planning uses original commission engine; deterministic milestones, pace, expected months, personal records, previous-period/weekly facts, missing history, timeline bounds, optional sales-volume goals and no automatic writes.",
   }),
 );

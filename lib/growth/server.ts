@@ -33,6 +33,8 @@ import {
   RevenueSchema,
   ReportQuery,
   growthReport,
+  filterGrowthLedger,
+  reportPeriod,
   revenueCsv,
   type GrowthRecord,
   type GoalInput,
@@ -218,20 +220,8 @@ export async function exportGrowth(r: Request, owner: string) {
     Object.fromEntries(new URL(r.url).searchParams),
   );
   const rows = await growthRows(owner);
-  const period = growthReport(
-    rows.revenue,
-    rows.goals.find((g) => g.payload.year === filter.year) ?? null,
-    { ...filter, page: 1 },
-  ).period;
-  const records = rows.revenue.filter(
-    (x) =>
-      (!filter.contactId || x.payload.contactId === filter.contactId) &&
-      [
-        x.payload.status === "closed"
-          ? x.payload.actualCloseDate
-          : x.payload.expectedCloseDate,
-      ].some((d) => (d ? d >= period.start && d < period.end : true)),
-  );
+  const period = reportPeriod(filter);
+  const records = filterGrowthLedger(rows.revenue, filter, period);
   return new Response("\uFEFF" + revenueCsv(records), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
