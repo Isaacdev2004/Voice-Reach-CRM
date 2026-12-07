@@ -61,6 +61,28 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       "other",
     ),
   );
+  f.tables.business_growth_records.push(
+    seed(15, "revenue", {
+      ...closed,
+      reference: "Synthetic March paid",
+      propertyAddress: "15 Synthetic Example Lane",
+      actualCloseDate: `${year}-03-14`,
+      expectedCloseDate: `${year}-03-14`,
+      receivedDate: `${year}-03-16`,
+      paymentStatus: "paid",
+      receivedCents: 700000,
+    }),
+    seed(16, "revenue", {
+      ...closed,
+      reference: "Synthetic September unpaid",
+      propertyAddress: "16 Synthetic Example Lane",
+      actualCloseDate: `${year}-09-18`,
+      expectedCloseDate: `${year}-09-18`,
+      receivedDate: null,
+      paymentStatus: "unpaid",
+      receivedCents: 0,
+    }),
+  );
   f.tables.contacts.push({
     id: f.id(1),
     owner_id: f.owner,
@@ -105,6 +127,7 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
     "/api/growth/export": f.load("app/api/growth/export/route").GET,
   };
   const stub = {
+    "next/image": `import React from 'react';export default function Image({fill,priority,quality,unoptimized,sizes,...p}){return React.createElement('img',{...p,style:fill?{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover"}:undefined})}`,
     "@clerk/nextjs": `export const useUser=()=>({user:{id:'${f.owner}'},isLoaded:true});`,
     "next/navigation": `export const usePathname=()=>location.pathname;export const useSearchParams=()=>new URLSearchParams(location.search);`,
     "next/link": `import React from 'react';export default function Link(p){return React.createElement('a',p,p.children)}`,
@@ -118,6 +141,7 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       loader: "tsx",
     },
     bundle: true,
+    loader: { ".css": "empty" },
     write: false,
     platform: "browser",
     jsx: "automatic",
@@ -138,14 +162,32 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       },
     ],
   });
-  const css = fs.readFileSync(
-    process.env.GROWTH_BROWSER_CSS || "/tmp/isv-registration.css",
-    "utf8",
-  );
+  const css =
+    (process.env.GROWTH_BROWSER_CSS &&
+    fs.existsSync(process.env.GROWTH_BROWSER_CSS)
+      ? fs.readFileSync(process.env.GROWTH_BROWSER_CSS, "utf8")
+      : (
+          await require("postcss")([
+            require("@tailwindcss/postcss")({ base: process.cwd() }),
+          ]).process(fs.readFileSync("app/globals.css", "utf8"), {
+            from: "app/globals.css",
+          })
+        ).css) +
+    "\n" +
+    fs.readFileSync("components/growth/growth.css", "utf8");
   let origin;
   const server = http.createServer(async (req, res) => {
     try {
       const u = new URL(req.url, origin);
+      if (
+        [
+          "/brand/heroes/campaign-library-interior.png",
+          "/brand/heroes/notes-botanical-office.png",
+        ].includes(u.pathname)
+      ) {
+        res.setHeader("Content-Type", "image/png");
+        return res.end(fs.readFileSync("public" + u.pathname));
+      }
       if (u.pathname === "/bundle.js") {
         res.setHeader("Content-Type", "application/javascript");
         return res.end(built.outputFiles[0].text);
@@ -201,7 +243,10 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
     }),
     page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error("Synthetic browser:", e.message);
+  });
   await page.route("**/*", (r) =>
     r.request().url().startsWith(origin) ? r.continue() : r.abort(),
   );
@@ -235,9 +280,73 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
         .getByRole("button", { name: "Review growth insights with AI" })
         .count()) === 0,
     );
+    await page
+      .getByRole("button", { name: "Hide financial figures", exact: true })
+      .click();
+    await page
+      .getByText("Your recorded facts & definitions", { exact: true })
+      .click();
+    ok(!(await page.locator("main").textContent()).includes("$"));
+    await page
+      .getByText("Your recorded facts & definitions", { exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Show financial figures", exact: true })
+      .click();
+    await page
+      .getByLabel("Commission status", { exact: true })
+      .selectOption("pending");
+    await page.getByText("1 matching record", { exact: true }).waitFor();
+    ok((await page.locator(".growth-ledger-table tbody tr").count()) === 1);
+    await page
+      .getByRole("button", { name: "Clear filters", exact: true })
+      .click();
+    await page
+      .getByLabel("Search commission records", { exact: true })
+      .fill("Synthetic March paid");
+    await page.getByText("1 matching record", { exact: true }).waitFor();
+    ok(
+      (await page.locator(".growth-ledger-table").innerText()).includes(
+        "Synthetic March paid",
+      ),
+    );
+    await page
+      .getByRole("button", { name: "Clear filters", exact: true })
+      .click();
+    await page.getByText("5 matching records", { exact: true }).waitFor();
+    await page
+      .getByRole("button", { name: /Jan. Gross earned/ })
+      .first()
+      .click();
+    ok((await page.locator(".growth-chart-detail").count()) === 1);
     await page.screenshot({ path: shots + "/desktop.png", fullPage: true });
+    await page.addScriptTag({ path: require.resolve("axe-core") });
+    const accessibility = await page.evaluate(async () => {
+      const result = await window.axe.run(
+        document.querySelector(".growth-workspace"),
+        { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] } },
+      );
+      return result.violations.map((v) => ({
+        id: v.id,
+        impact: v.impact,
+        nodes: v.nodes.map((n) => ({
+          target: n.target,
+          summary: n.failureSummary,
+        })),
+      }));
+    });
+    fs.writeFileSync(
+      shots + "/accessibility-desktop.json",
+      JSON.stringify(accessibility, null, 2),
+    );
+    assert.deepEqual(accessibility, [], "Growth WCAG accessibility");
+    checks++;
+
     await page
       .getByRole("button", { name: "Record transaction", exact: true })
+      .click();
+    await page
+      .getByText("Reference & advanced linking", { exact: true })
       .click();
     await page
       .getByLabel("Transaction name / reference", { exact: true })
@@ -250,6 +359,9 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       .fill("350000");
     await page.getByLabel("Commission rate (%)", { exact: true }).fill("2.75");
     await page.getByLabel("Brokerage share (%)", { exact: true }).fill("25");
+    await page
+      .getByText("Referral fees & other expenses", { exact: true })
+      .click();
     await page.getByLabel("Referral fee (USD)", { exact: true }).fill("300");
     await page
       .getByLabel("Transaction fees (USD)", { exact: true })
@@ -272,12 +384,12 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
         .getByLabel("Transaction name / reference", { exact: true })
         .inputValue()) === "Synthetic new buyer",
     );
-    ok(f.tables.business_growth_records.length === 5);
+    ok(f.tables.business_growth_records.length === 7);
     await page
       .getByRole("button", { name: "Save transaction", exact: true })
       .click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
-    ok(f.tables.business_growth_records.length === 6);
+    ok(f.tables.business_growth_records.length === 8);
     ok(saves === 2);
     await page.reload();
     await page.getByText("Synthetic new buyer", { exact: true }).waitFor();
@@ -323,6 +435,22 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
     const count = saves;
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     ok(saves === count);
+    await page
+      .getByRole("button", { name: "Hide financial figures", exact: true })
+      .click();
+    await page.goto(origin + "/dashboard");
+    await page
+      .getByRole("button", { name: "Show financial figures", exact: true })
+      .waitFor();
+    ok(!(await page.locator("body").innerText()).includes("$"));
+    await page
+      .getByRole("button", { name: "Show financial figures", exact: true })
+      .click();
+    await page.goto(origin + "/dashboard/goals");
+    await page
+      .getByRole("button", { name: "Record transaction", exact: true })
+      .waitFor();
+    await page.addScriptTag({ path: require.resolve("axe-core") });
     for (const [name, width, height] of [
       ["tablet", 768, 1024],
       ["mobile", 390, 844],
@@ -332,6 +460,52 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
         path: shots + "/" + name + ".png",
         fullPage: true,
       });
+      const overflow = await page.evaluate(() =>
+        [...document.querySelectorAll("body *")]
+          .filter(
+            (e) =>
+              e.getBoundingClientRect().right > innerWidth + 1 &&
+              getComputedStyle(e).position !== "absolute",
+          )
+          .map((e) => ({
+            tag: e.tagName,
+            class: e.className,
+            right: e.getBoundingClientRect().right,
+          }))
+          .slice(0, 18),
+      );
+      if (
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth + 1,
+        )
+      )
+        console.error("Synthetic overflow", name, JSON.stringify(overflow));
+      if (name === "mobile") {
+        const mobileAxe = await page.evaluate(async () => {
+          const r = await window.axe.run(
+            document.querySelector(".growth-workspace"),
+            {
+              runOnly: {
+                type: "tag",
+                values: ["wcag2a", "wcag2aa", "wcag21aa"],
+              },
+            },
+          );
+          return r.violations.map((v) => ({
+            id: v.id,
+            nodes: v.nodes.map((n) => ({
+              target: n.target,
+              summary: n.failureSummary,
+            })),
+          }));
+        });
+        fs.writeFileSync(
+          shots + "/accessibility-mobile.json",
+          JSON.stringify(mobileAxe, null, 2),
+        );
+        assert.deepEqual(mobileAxe, [], "Growth mobile WCAG");
+        checks++;
+      }
       ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth + 1,
@@ -347,6 +521,82 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       fullPage: true,
     });
     ok(true);
+    f.tables.business_growth_records.length = 0;
+    await page.goto(origin + "/dashboard/goals");
+    await page
+      .getByRole("heading", {
+        name: "What does success look like for you?",
+        exact: true,
+      })
+      .waitFor();
+    await page.screenshot({
+      path: shots + "/guided-empty.png",
+      fullPage: true,
+    });
+    await page
+      .getByRole("button", { name: "Skip for now", exact: true })
+      .click();
+    await page.reload();
+    await page
+      .getByRole("heading", {
+        name: "Your vision is ready when you are.",
+        exact: true,
+      })
+      .waitFor();
+    ok(true);
+    await page
+      .getByRole("button", { name: "Start my growth plan", exact: true })
+      .click();
+    await page
+      .getByLabel("Annual commission goal (USD)", { exact: true })
+      .fill("84000");
+    await page.getByLabel("Annual closing goal", { exact: true }).fill("12");
+    await page
+      .getByLabel("Average transaction value (USD)", { exact: true })
+      .fill("400000");
+    await page
+      .getByLabel("Planning commission rate (%)", { exact: true })
+      .fill("2.5");
+    await page
+      .getByLabel("Planning brokerage share (%)", { exact: true })
+      .fill("20");
+    await page
+      .getByLabel("Average transaction expenses (USD)", { exact: true })
+      .fill("1000");
+    await page
+      .getByLabel("Preferred reporting period", { exact: true })
+      .selectOption("quarter");
+    ok((await page.getByRole("dialog").innerText()).includes("$7,000.00"));
+    await page.screenshot({
+      path: shots + "/guided-planning.png",
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Save goals", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[aria-label="Report period"]')?.value ===
+        "quarter",
+    );
+    ok(f.tables.business_growth_records[0].payload.planning.rateBps === 250);
+    await page.reload();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[aria-label="Report period"]')?.value ===
+        "quarter",
+    );
+    ok(true);
+    await page.goto(
+      origin + "/dashboard/goals?contactId=" + f.id(1) + "&record=1",
+    );
+    await page.getByRole("dialog").waitFor();
+    ok(
+      (await page
+        .getByLabel("Associated contact", { exact: true })
+        .inputValue()) === f.id(1),
+    );
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    ok(f.tables.business_growth_records.length === 1);
     ok(errors.length === 0);
     ok(
       f.tables.outbound_messages.length === 0 &&

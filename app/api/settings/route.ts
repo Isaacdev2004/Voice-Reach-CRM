@@ -1,3 +1,4 @@
+import { PipelinePreferences } from "@/lib/contacts/pipeline/configuration";
 import { readSubscriptionStatus } from "@/lib/billing/read-subscription";
 import { BrandKitSchema, ownedBrandPath } from "@/lib/settings/brand-kit";
 import { apiError } from "@/lib/api-response";
@@ -25,6 +26,7 @@ const IntegrationSchema = z.object({
 });
 
 const SettingsSchema = z.object({
+  pipelinePreferences: PipelinePreferences.optional(),
   brandKit: BrandKitSchema.optional(),
   profile: z.object({
     fullName: z.string().trim().min(1).max(200),
@@ -279,6 +281,7 @@ export const POST = withApiHandler(async (request) => {
     );
   let settings: UserSettings = {
     ...body,
+    pipelinePreferences: body.pipelinePreferences ?? saved?.pipelinePreferences,
     integrations: await applyLiveIntegrationStatus(ownerId, body.integrations),
     billing: billingForSettingsWrite(saved?.billing, minutesUsed),
     security: saved?.security ?? { twoFactorEnabled: false },

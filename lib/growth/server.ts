@@ -5,6 +5,23 @@ import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { loadSavedSettings } from "@/lib/billing/settings-store";
 async function mayEdit(owner: string) {
+  // Owner-authorized broad Development testing. This can never unlock Production.
+  const stagingUrl = "https://jojgdfpmaxvbhobjrsbm.supabase.co";
+  if (
+    process.env.GROWTH_TRACKER_PREVIEW_EDITING_ENABLED === "true" &&
+    process.env.VERCEL_ENV === "preview" &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === stagingUrl &&
+    (!process.env.SUPABASE_URL || process.env.SUPABASE_URL === stagingUrl) &&
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith("pk_test_") &&
+    process.env.CLERK_SECRET_KEY?.startsWith("sk_test_")
+  )
+    return true;
+  // Complimentary internal pilots are explicit, server-only and independent of AI/Stripe.
+  const pilotOwners = (process.env.GROWTH_TRACKER_PILOT_OWNER_IDS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (pilotOwners.includes(owner)) return true;
   const settings = await loadSavedSettings(owner);
   return ["active", "trialing"].includes(
     settings?.billing.subscriptionStatus ?? "none",
@@ -16,6 +33,8 @@ import {
   RevenueSchema,
   ReportQuery,
   growthReport,
+  filterGrowthLedger,
+  reportPeriod,
   revenueCsv,
   type GrowthRecord,
   type GoalInput,
@@ -162,7 +181,7 @@ export async function saveGrowth(r: Request, owner: string) {
     canEdit = await mayEdit(owner);
   if (!canEdit)
     throw new GrowthFailure(
-      "An eligible active subscription or trial is required to edit. Your existing records remain readable and exportable.",
+      "An eligible active subscription, trial or authorized internal Growth pilot is required to edit. Your existing records remain readable and exportable.",
       403,
     );
   const payload =
@@ -201,20 +220,8 @@ export async function exportGrowth(r: Request, owner: string) {
     Object.fromEntries(new URL(r.url).searchParams),
   );
   const rows = await growthRows(owner);
-  const period = growthReport(
-    rows.revenue,
-    rows.goals.find((g) => g.payload.year === filter.year) ?? null,
-    { ...filter, page: 1 },
-  ).period;
-  const records = rows.revenue.filter(
-    (x) =>
-      (!filter.contactId || x.payload.contactId === filter.contactId) &&
-      [
-        x.payload.status === "closed"
-          ? x.payload.actualCloseDate
-          : x.payload.expectedCloseDate,
-      ].some((d) => (d ? d >= period.start && d < period.end : true)),
-  );
+  const period = reportPeriod(filter);
+  const records = filterGrowthLedger(rows.revenue, filter, period);
   return new Response("\uFEFF" + revenueCsv(records), {
     headers: {
       "content-type": "text/csv; charset=utf-8",

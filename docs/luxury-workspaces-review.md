@@ -1,0 +1,43 @@
+# Luxury workspace acceptance — existing PRs 76 and 77
+
+This increment refines the existing Growth Tracker, Brand Kit and advanced Pipeline. It does not replace their records, ledger, quota infrastructure, lifecycle mappings, authorizations or settings persistence.
+
+## Review surfaces
+
+- Growth: [desktop](growth-tracker/screenshots/desktop.png), [mobile](growth-tracker/screenshots/mobile.png), [transaction drawer](growth-tracker/screenshots/transaction-editor.png).
+- Pipeline: [Signature default](pipeline-customization/screenshots/default-desktop.png), [Signature mobile](pipeline-customization/screenshots/pipeline-390.png), [Detailed](pipeline-customization/screenshots/cards-expanded-desktop.png), [Signature cards](pipeline-customization/screenshots/cards-signature-desktop.png), [contact drawer](pipeline-customization/screenshots/contact-drawer-desktop.png), [focus mode](pipeline-customization/screenshots/focus-desktop.png).
+- Collections: [Rosé desktop](pipeline-customization/screenshots/palette-rose-champagne.png), [Rosé mobile](pipeline-customization/screenshots/palette-rose-champagne-mobile.png), [Kensington desktop](pipeline-customization/screenshots/palette-modern-navy.png), [Kensington mobile](pipeline-customization/screenshots/palette-modern-navy-mobile.png), [illustrative custom desktop](pipeline-customization/screenshots/palette-custom.png), [illustrative custom mobile](pipeline-customization/screenshots/palette-custom-mobile.png).
+- Brand Kit: [existing editor](workspace-branding/screenshots/brand-kit-default.png). All collection IDs and existing colors remain stable; only collection labels change.
+
+Screenshots are actual implemented React components and API handlers using synthetic authentication and isolated fixture data. They are not evidence that a real subscriber's authenticated hosted acceptance has passed. The protected QA application is built separately from the same integrated commit using the existing Development Clerk/staging Supabase isolation guard.
+
+## Executed local checks
+
+- TypeScript: PASS.
+- Lint: no errors; seven pre-existing warnings (fonts, legacy auth images and campaign memoization).
+- Security check: PASS.
+- Growth model: 56; API/eligibility/isolation: 45; exact database: 30; atomic release package: 14; Preview guards: 12; deterministic Journey/planning: 39 — PASS.
+- Growth browser: 32 — PASS, including failed-save preservation/retry, saving, refresh persistence, filters, export, period selection, privacy shared with Dashboard, responsive layouts and tenant exclusion.
+- Pipeline API/model: 29; exact migration: 33; browser: 25 — PASS. Browser checks include all three card modes, saved views, grouping, stage movement, failed-write preservation, focus mode, contact-editor reuse and palette contrast.
+- Brand Kit: 93 model/API and 27 browser checks — PASS, including trial/no-AI paths, preview, invalid HEX, retries, reset, saved palette persistence, owner switch and private logo reuse.
+- WCAG AA scans: zero violations in tested Growth desktop/mobile and Pipeline default/Botanical/Kensington/Rosé views. Scan JSON files are beside screenshots. This is an automated result, not a claim of complete manual screen-reader or Safari acceptance.
+
+GitHub final-head CI/build results remain authoritative and must complete before release. Local fixtures and PostgreSQL-WASM durations must not be reported as authenticated hosted latency measurements.
+
+## Safeguards and remaining acceptance
+
+No Production migration, merge, configuration change, contact allowance change, Stripe operation, provider resource change, sending or enrollment is part of this increment. Existing trial/active-plan authorization remains independent of AI; Development pilot access is guarded by the exact staging environment. Hosted testing under a Development pilot does not prove a real paid subscription lifecycle.
+
+Financial privacy is a temporary owner-scoped presentation boolean. It masks structured amounts and financial facts across supported views; it does not redact arbitrary free-text labels, change exports, revoke authorization or alter financial records. Confirmed earnings, received payments and estimates remain distinct. Stage movement never confirms financial income.
+
+Signature cards do not include property photography because no verified contact/property-image association is exposed by the existing contact model. No stock property image is substituted. This optional enhancement does not block the core Pipeline.
+
+The existing staging fixture account contains nine clearly marked sample contacts and linked transactions across multiple months. Only synthetic fixture records were updated through the versioned save function; the owner's original test goal and January 2027 transaction remain intact. No actual subscriber data is used.
+
+Before Production: complete final-head checks and authenticated final-candidate acceptance, reconcile the existing PR dependency order, and obtain explicit approval for the already identified Production SQL/configuration requirements. These visual refinements introduce no further database migration. Keep the core Pipeline independent of optional advanced customization.
+
+Rollback is flag-off plus a compatible prior deployment, preserving ledger history, stages, receipts, preferences and legitimate stage moves. Older strict readers may reject newly saved optional goal fields or Signature density; do not delete subscriber settings or financial history to accommodate an old binary.
+
+Final board-only polish: stage colors now fill the headers and adjoining financial summaries, with Brand Kit's existing readable-text calculation. Columns have coordinated tints, larger commission figures, circular monograms and elevated white cards. Scrolling cards no longer shrink; eligible Add Contact controls remain outside the scrolling region. Existing stage colors, card density, financial privacy and movement are preserved. No migrations or quota changes.
+
+Verification: Pipeline API 29 / isolated database 33 / synthetic browser 26 checks passed; WCAG scans returned zero violations for default, Botanical, Kensington and Rosé. TypeScript, targeted ESLint and security checks passed. Screenshots above are actual React UI with synthetic authentication and isolated PostgreSQL, not authenticated hosted acceptance.

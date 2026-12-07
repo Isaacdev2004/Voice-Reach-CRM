@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceBrandStyle } from "@/components/branding/workspace-brand-provider";
 
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
@@ -41,6 +42,7 @@ export function Modal({
   className,
   nonModal = false,
 }: ModalProps) {
+  const brandStyle = useWorkspaceBrandStyle();
   const [mounted, setMounted] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -118,7 +120,8 @@ export function Modal({
         "fixed inset-0 overflow-y-auto",
         nonModal && "pointer-events-none",
       )}
-      style={{ zIndex: 10020 }}
+      data-workspace-brand={brandStyle ? "custom" : undefined}
+      style={{ ...brandStyle, zIndex: 10020 }}
       role="presentation"
     >
       {!nonModal && (
@@ -172,7 +175,18 @@ export function Modal({
                 className="shrink-0 rounded-full border border-outline-variant/20 bg-ivory p-2.5 text-taupe shadow-sm transition-colors hover:border-rose-gold/30 hover:bg-champagne hover:text-ink"
                 aria-label="Close"
               >
-                <Icon name="close" className="text-[20px]" />
+                <svg
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                >
+                  <path d="m6 6 12 12M6 18 18 6" />
+                </svg>
               </button>
             </div>
           </header>
