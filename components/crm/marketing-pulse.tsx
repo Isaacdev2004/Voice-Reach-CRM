@@ -226,7 +226,7 @@ export function MarketingPulse() {
           <div className="dashboard-pulse-trend-copy">
           {trendCard ? (
             <>
-              <PulseBadge>{trendCard.badge}</PulseBadge>
+              <PulseBadge>{stories.length ? "Publisher news" : "Evergreen"}</PulseBadge>
               <p className="mt-2.5 text-[15px] font-semibold leading-snug text-ink">{trendCard.headline}</p>
               {trendCard.body ? (
                 <p className="mt-1.5 flex-1 text-[12px] leading-relaxed text-slate-text">{trendCard.body}</p>
