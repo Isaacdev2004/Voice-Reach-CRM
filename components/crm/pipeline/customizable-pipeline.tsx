@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useFinancialPrivacy } from "@/lib/hooks/use-financial-privacy";
 import { PipelineContactDrawer } from "./pipeline-contact-drawer";
 import { AddContactModal } from "@/components/crm/add-contact-modal";
+import { readableText } from "@/lib/branding/workspace-theme";
 import { ContactAvatar } from "@/components/crm/contact-avatar";
 import { phoneToTelUri } from "@/lib/phone";
 import { PipelineGlyph } from "./pipeline-glyph";
@@ -794,6 +795,7 @@ export function CustomizablePipeline({ query }: { query: string }) {
                       style={
                         {
                           "--stage-color": stage.color,
+                          "--stage-ink": readableText(stage.color),
                         } as import("react").CSSProperties
                       }
                       onDragOver={(e) => {

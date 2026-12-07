@@ -373,6 +373,24 @@ const fs = require("node:fs"),
     );
     assert.deepEqual(accessibility, [], "Pipeline WCAG accessibility");
     checks++;
+    const boardPolish = await page.evaluate(() => {
+      const column = document.querySelector(".pipeline-column");
+      const header = column.querySelector(".pipeline-stage-header");
+      const avatar = column.querySelector(".pipeline-avatar");
+      const card = column.querySelector(".pipeline-card");
+      const swatch = document.createElement("span");
+      swatch.style.color = getComputedStyle(column).getPropertyValue("--stage-color");
+      column.append(swatch);
+      const expected = getComputedStyle(swatch).color;
+      swatch.remove();
+      return {
+        fullColor: getComputedStyle(header).backgroundColor === expected,
+        circular: getComputedStyle(avatar).borderRadius === "50%",
+        stableCardHeight: getComputedStyle(card).flexShrink === "0",
+      };
+    });
+    assert.deepEqual(boardPolish, { fullColor: true, circular: true, stableCardHeight: true });
+    checks++;
 
     await page
       .getByRole("button", { name: "Pipeline Settings", exact: true })
