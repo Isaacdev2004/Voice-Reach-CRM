@@ -100,6 +100,13 @@ export function WorkspaceBrandProvider({ children }: { children: ReactNode }) {
     </Branding.Provider>
   );
 }
+/** Carry the same authorized workspace variables into portals without a second theme store. */
+export function useWorkspaceBrandStyle() {
+  const saved = useContext(Branding);
+  return saved?.enabled
+    ? (workspaceTheme(saved.colors) as CSSProperties)
+    : undefined;
+}
 export function WorkspaceBusinessLogo() {
   const saved = useContext(Branding),
     [failed, F] = useState("");

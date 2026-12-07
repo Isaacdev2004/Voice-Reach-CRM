@@ -13,7 +13,7 @@ export const MYARI_COLORS = {
 export const BRAND_PALETTES = [
   {
     id: "myari",
-    name: "MyARI Signature",
+    name: "The Signature Collection",
     description: "Warm ivory, champagne and bronze.",
     ...MYARI_COLORS,
   },
@@ -43,7 +43,7 @@ export const BRAND_PALETTES = [
   },
   {
     id: "emerald-luxury",
-    name: "Emerald Luxury",
+    name: "The Botanical Collection",
     description: "Deep emerald, soft ivory and warm gold.",
     primaryColor: "#214E42",
     secondaryColor: "#EEF3EF",
@@ -51,7 +51,7 @@ export const BRAND_PALETTES = [
   },
   {
     id: "modern-navy",
-    name: "Modern Navy",
+    name: "The Kensington Collection",
     description: "Tailored navy, pale stone and muted brass.",
     primaryColor: "#243E5A",
     secondaryColor: "#EEF1F5",
@@ -59,7 +59,7 @@ export const BRAND_PALETTES = [
   },
   {
     id: "rose-champagne",
-    name: "Rose & Champagne",
+    name: "The Rosé Collection",
     description: "Soft rose, warm porcelain and champagne bronze.",
     primaryColor: "#8A5666",
     secondaryColor: "#FCF3F1",
@@ -67,7 +67,7 @@ export const BRAND_PALETTES = [
   },
   {
     id: "classic-monochrome",
-    name: "Classic Monochrome",
+    name: "The Noir Collection",
     description: "Refined graphite, ivory and slate.",
     primaryColor: "#2D3034",
     secondaryColor: "#F4F4F2",

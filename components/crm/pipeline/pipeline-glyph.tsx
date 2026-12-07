@@ -1,5 +1,8 @@
 import type { CSSProperties } from "react";
 const paths = {
+  focus: "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6",
+  privacy:
+    "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
   search: "M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
   add: "M12 5v14M5 12h14",
   tune: "M4 7h16M4 17h16M8 4v6M16 14v6",

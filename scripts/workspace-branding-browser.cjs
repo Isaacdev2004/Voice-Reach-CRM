@@ -262,11 +262,11 @@ const { fixture } = require("./campaign-audit/harness.cjs");
       .locator("#outside-scope")
       .evaluate((e) => getComputedStyle(e).backgroundColor);
     for (const [name, file] of [
-      ["MyARI Signature", "myari-signature"],
-      ["Emerald Luxury", "emerald-luxury"],
-      ["Modern Navy", "modern-navy"],
-      ["Rose & Champagne", "rose-champagne"],
-      ["Classic Monochrome", "classic-monochrome"],
+      ["The Signature Collection", "myari-signature"],
+      ["The Botanical Collection", "emerald-luxury"],
+      ["The Kensington Collection", "modern-navy"],
+      ["The Rosé Collection", "rose-champagne"],
+      ["The Noir Collection", "classic-monochrome"],
       ["Coastal Ink", "coastal-ink"],
       ["Atelier Plum", "atelier-plum"],
       ["Modern Slate", "modern-slate"],

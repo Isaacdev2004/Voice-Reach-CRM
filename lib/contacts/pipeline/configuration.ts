@@ -23,7 +23,7 @@ export const PipelineView = z
     id: z.string().uuid(),
     name: z.string().trim().min(1).max(60),
     groupBy: GroupBy.default("none"),
-    density: z.enum(["compact", "expanded"]).default("compact"),
+    density: z.enum(["compact", "expanded", "signature"]).default("compact"),
     fields: z.array(CardField).max(10).default(["type", "property", "tags"]),
     collapsedStages: z.array(z.string().uuid()).max(30).default([]),
     expandedGroups: z.array(z.string().max(400)).max(100).optional(),

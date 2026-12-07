@@ -65,7 +65,19 @@ const fs = require("node:fs"),
     ["Drew", "Example"],
     ["Quinn", "Sample"],
   ];
-  f.tables.contacts = [{ id: f.id(1), owner_id: f.owner }];
+  f.tables.contacts = [
+    {
+      id: f.id(1),
+      owner_id: f.owner,
+      first_name: "Alex",
+      last_name: "Morgan",
+      phone: "+12025550199",
+      email: "alex@example.invalid",
+      property_address: "124 Synthetic Coastal Avenue",
+      type: "Residential Lead",
+      dnc: true,
+    },
+  ];
   for (let i = 0; i < names.length; i++) {
     const id = f.id(100 + i),
       type = [
@@ -143,8 +155,10 @@ const fs = require("node:fs"),
     ),
   };
   const stubs = {
+    "next/server": `export class NextResponse extends Response{static json(value,init){return Response.json(value,init)}}`,
     "@/components/growth/access": `export const GrowthContactLink=()=>null;`,
-    "@clerk/nextjs": `export const useUser=()=>({user:{id:'${f.owner}'}});`,
+    "@clerk/nextjs": `export const useUser=()=>({user:{id:'${f.owner}'},isLoaded:true,isSignedIn:true});`,
+    "next/image": `import React from 'react';export default function Image({fill,priority,quality,sizes,...props}){return React.createElement("img",{...props,style:fill?{position:"absolute",inset:0,width:"100%",height:"100%"}:undefined})}`,
     "next/link": `import React from 'react';export default function Link(p){return React.createElement('a',p,p.children)}`,
     "next/navigation": `export const useRouter=()=>({push:u=>location.href=u,refresh:()=>{}});`,
   };
@@ -180,13 +194,17 @@ const fs = require("node:fs"),
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, origin);
-      if (url.pathname === "/brand/marketing/public-architectural-hero.webp") {
-        res.setHeader("content-type", "image/webp");
-        return res.end(
-          fs.readFileSync(
-            "public/brand/marketing/public-architectural-hero.webp",
-          ),
+      if (
+        [
+          "/brand/marketing/public-architectural-hero.webp",
+          "/brand/heroes/campaign-library-interior.png",
+        ].includes(url.pathname)
+      ) {
+        res.setHeader(
+          "content-type",
+          url.pathname.endsWith("png") ? "image/png" : "image/webp",
         );
+        return res.end(fs.readFileSync("public" + url.pathname));
       }
       if (url.pathname === "/bundle.js")
         return res.end(bundle.outputFiles[0].text);
@@ -197,6 +215,14 @@ const fs = require("node:fs"),
             "\n" +
             fs.readFileSync("components/crm/pipeline/pipeline.css", "utf8"),
         );
+      }
+      if (/^\/api\/contacts\/[0-9a-f-]{36}$/.test(url.pathname)) {
+        const route = f.load("app/api/contacts/[id]/route");
+        const result = await route.GET(new Request(url), {
+          params: Promise.resolve({ id: url.pathname.split("/").at(-1) }),
+        });
+        res.writeHead(result.status, Object.fromEntries(result.headers));
+        return res.end(Buffer.from(await result.arrayBuffer()));
       }
       if (routes[url.pathname]) {
         let body = "";
@@ -237,7 +263,10 @@ const fs = require("node:fs"),
   };
   try {
     const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("pageerror", (e) => {
+      errors.push(e.message);
+      console.error("Synthetic browser runtime:", e.message);
+    });
     await page.goto(origin);
     ok((await page.request.get(origin + "/styles.css")).status() === 200);
     await page
@@ -254,6 +283,53 @@ const fs = require("node:fs"),
       .getByRole("link", { name: "Alex Morgan", exact: true })
       .waitFor();
     ok(!(await page.getByText("PRIVATE RECORD").count()));
+    const hero = page.locator(".pipeline-editorial");
+    ok(
+      (await hero.boundingBox()).height >= 130 &&
+        (await hero.boundingBox()).height <= 160,
+    );
+    await page
+      .getByRole("button", { name: "Hide financial figures", exact: true })
+      .click();
+    ok(!(await page.locator(".pipeline-workspace").innerText()).includes("$"));
+    await page
+      .getByRole("button", { name: "Show financial figures", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Focus mode", exact: true }).click();
+    await page.screenshot({
+      path: "docs/pipeline-customization/screenshots/focus-desktop.png",
+      fullPage: true,
+    });
+    ok(
+      await page
+        .getByRole("dialog", { name: "Full-screen Pipeline" })
+        .isVisible(),
+    );
+    await page.keyboard.press("Escape");
+    ok(
+      !(await page
+        .getByRole("dialog", { name: "Full-screen Pipeline" })
+        .count()),
+    );
+    await page.getByRole("link", { name: "Alex Morgan", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Relationship details", exact: true })
+      .waitFor();
+    await page
+      .getByRole("heading", { name: "Alex Morgan", exact: true })
+      .waitFor();
+    await page.screenshot({
+      path: "docs/pipeline-customization/screenshots/contact-drawer-desktop.png",
+      fullPage: true,
+    });
+    ok(!(await page.getByText("PRIVATE RECORD").count()));
+    await page
+      .getByRole("button", { name: "Edit contact", exact: true })
+      .click();
+    await page.getByRole("dialog", { name: /Edit contact/i }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+
     await page
       .getByLabel("More actions for Alex Morgan", { exact: true })
       .click();
@@ -276,9 +352,50 @@ const fs = require("node:fs"),
       path: "docs/pipeline-customization/screenshots/default-desktop.png",
       fullPage: true,
     });
+    await page.addScriptTag({ path: require.resolve("axe-core") });
+    const accessibility = await page.evaluate(async () => {
+      const r = await window.axe.run(
+        document.querySelector(".pipeline-workspace"),
+        { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] } },
+      );
+      return r.violations.map((v) => ({
+        id: v.id,
+        impact: v.impact,
+        nodes: v.nodes.map((n) => ({
+          target: n.target,
+          summary: n.failureSummary,
+        })),
+      }));
+    });
+    fs.writeFileSync(
+      "docs/pipeline-customization/screenshots/accessibility-desktop.json",
+      JSON.stringify(accessibility, null, 2),
+    );
+    assert.deepEqual(accessibility, [], "Pipeline WCAG accessibility");
+    checks++;
+
     await page
       .getByRole("button", { name: "Pipeline Settings", exact: true })
       .click();
+    for (const density of ["expanded", "signature"]) {
+      await page.getByLabel("Card layout").selectOption(density);
+      await page
+        .getByRole("button", {
+          name: "Use suggested information for this layout",
+          exact: true,
+        })
+        .click();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await page.locator(`.pipeline-card--${density}`).first().waitFor();
+      await page.screenshot({
+        path: `docs/pipeline-customization/screenshots/cards-${density}-desktop.png`,
+        fullPage: true,
+      });
+      ok((await page.locator(`.pipeline-card--${density}`).count()) > 0);
+      await page
+        .getByRole("button", { name: "Pipeline Settings", exact: true })
+        .click();
+    }
     await page.getByRole("button", { name: "Add custom stage" }).click();
     await page.getByRole("status").filter({ hasText: "Saved." }).waitFor();
     await page.getByLabel("Stage name").last().fill("Offer preparation");
@@ -290,10 +407,12 @@ const fs = require("node:fs"),
       .getByRole("button", { name: "Offer preparation", exact: true })
       .first()
       .waitFor();
+    await page.getByLabel("Card layout").selectOption("signature");
     await page.getByLabel("View name").fill("My client journey");
     await page.getByRole("button", { name: "Save view", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "View saved" }).waitFor();
     ok(saved.pipelinePreferences.views[0].name === "My client journey");
+    ok(saved.pipelinePreferences.views[0].density === "signature");
     await page.keyboard.press("Escape");
     ok((await page.getByRole("dialog").count()) === 0);
     await page.reload();
@@ -349,8 +468,13 @@ const fs = require("node:fs"),
     });
     await page.keyboard.press("Escape");
     await page.getByLabel("Divide by").selectOption("none");
-    await page.getByRole("button",{name:"Active leads",exact:true}).scrollIntoViewIfNeeded();
-    await page.getByRole("link",{name:"Alex Morgan",exact:true}).waitFor();
+    await page
+      .getByRole("button", { name: "Active leads", exact: true })
+      .scrollIntoViewIfNeeded();
+    await page
+      .getByRole("link", { name: "Alex Morgan", exact: true })
+      .waitFor();
+    await page.addScriptTag({ path: require.resolve("axe-core") });
     const branding = f.load("lib/branding/workspace-theme");
     for (const palette of branding.BRAND_PALETTES.filter((p) =>
       ["emerald-luxury", "modern-navy", "rose-champagne"].includes(p.id),
@@ -360,19 +484,64 @@ const fs = require("node:fs"),
         for (const [key, value] of Object.entries(theme))
           document.documentElement.style.setProperty(key, value);
       }, theme);
+      const paletteAxe = await page.evaluate(async () => {
+        const r = await window.axe.run(
+          document.querySelector(".pipeline-workspace"),
+          {
+            runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] },
+          },
+        );
+        return r.violations.map((v) => ({
+          id: v.id,
+          nodes: v.nodes.map((n) => ({
+            target: n.target,
+            summary: n.failureSummary,
+          })),
+        }));
+      });
+      fs.writeFileSync(
+        `docs/pipeline-customization/screenshots/accessibility-${palette.id}.json`,
+        JSON.stringify(paletteAxe, null, 2),
+      );
+      assert.deepEqual(paletteAxe, [], `${palette.name} accessibility`);
+      checks++;
       await page.screenshot({
         path: `docs/pipeline-customization/screenshots/palette-${palette.id}.png`,
         fullPage: true,
       });
+      await page.setViewportSize({ width: 390, height: 1000 });
+      await page.screenshot({
+        path: `docs/pipeline-customization/screenshots/palette-${palette.id}-mobile.png`,
+        fullPage: true,
+      });
+      await page.setViewportSize({ width: 1440, height: 1000 });
     }
     await page
       .getByRole("button", { name: "Pipeline Settings", exact: true })
       .click();
     await page.keyboard.press("Escape");
-    const custom = branding.workspaceTheme({primaryColor:"#51394F",secondaryColor:"#F7F0F3",accentColor:"#A16C7B"});
-    await page.evaluate(theme=>{for(const [key,value]of Object.entries(theme))document.documentElement.style.setProperty(key,value);},custom);
-    await page.screenshot({path:"docs/pipeline-customization/screenshots/palette-custom.png",fullPage:true});
-    await page.getByRole("button",{name:"Pipeline Settings",exact:true}).click();
+    const custom = branding.workspaceTheme({
+      primaryColor: "#51394F",
+      secondaryColor: "#F7F0F3",
+      accentColor: "#A16C7B",
+    });
+    await page.evaluate((theme) => {
+      for (const [key, value] of Object.entries(theme))
+        document.documentElement.style.setProperty(key, value);
+    }, custom);
+    await page.screenshot({
+      path: "docs/pipeline-customization/screenshots/palette-custom.png",
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 390, height: 1000 });
+    await page.screenshot({
+      path: "docs/pipeline-customization/screenshots/palette-custom-mobile.png",
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page
+      .getByRole("button", { name: "Pipeline Settings", exact: true })
+      .click();
     const pale = branding.workspaceTheme({
       primaryColor: "#FFFFEE",
       secondaryColor: "#FFFEF9",
