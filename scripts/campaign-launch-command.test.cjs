@@ -7,7 +7,8 @@ function setup() {
  f.stubs['@/lib/campaigns/enroll']={rebuildScheduledStepRuns:async()=>f.calls.push({schedule:true})};
  const api=f.load('app/api/campaigns/[campaignId]/route');
  const patch=body=>api.PATCH(new Request('https://example.test/api/campaigns/'+f.id(1),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),{params:Promise.resolve({campaignId:f.id(1)})});
- return {...f,patch};
+ const get=()=>api.GET(new Request('https://example.test/api/campaigns/'+f.id(1)),{params:Promise.resolve({campaignId:f.id(1)})});
+ return {...f,patch,get};
 }
 (async()=>{
  const access=fixture().load('lib/campaigns/diagnostics-access').campaignDiagnosticsAllowed;
@@ -15,6 +16,12 @@ function setup() {
  assert.equal(access('staff',{CAMPAIGN_DIAGNOSTICS_OWNER_IDS:'staff'}),true);
  assert.equal(access('subscriber',{CAMPAIGN_DIAGNOSTICS_OWNER_IDS:'staff'}),false);
  const internal=setup();internal.stubs['@/lib/campaigns/diagnostics-access'].campaignDiagnosticsAllowed=()=>false;
+ const ordinaryDetail=await internal.get();
+ assert.equal(ordinaryDetail.status,200);
+ assert.equal(Object.hasOwn(await ordinaryDetail.json(),'diagnostics'),false,'Ordinary subscriber response must omit technical diagnostics');
+ const staffDetail=await setup().get();
+ assert.equal(staffDetail.status,200);
+ assert.equal(Object.hasOwn(await staffDetail.json(),'diagnostics'),true,'Authorized internal diagnostics remain available');
  for(const file of ['run-due','test-run']) {
    const route=internal.load(`app/api/campaigns/[campaignId]/${file}/route`);
    const response=await route.POST(new Request('https://example.test/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'mock',contactIds:[internal.id(2)]})}),{params:Promise.resolve({campaignId:internal.id(1)})});

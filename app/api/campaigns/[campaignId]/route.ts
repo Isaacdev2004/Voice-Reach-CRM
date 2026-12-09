@@ -205,7 +205,7 @@ export const GET = withApiHandler<RouteContext>(async (_request, context) => {
     deliveryMetrics,
     runCounts,
     blockedReport,
-    diagnostics,
+    ...(campaignDiagnosticsAllowed(ownerId) ? { diagnostics } : {}),
   });
 });
 
