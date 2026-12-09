@@ -24,7 +24,9 @@
       "feat/workspace-branding": false,
       "feat/customizable-contact-pipeline": false,
       "fix/growth-compact-ux": false,
-      "feat/dashboard-business-studio": false
+      "feat/dashboard-business-studio": false,
+      "fix/newsletter-and-campaign-studio": false,
+      "fix/newsletter-studio-entry": false
     }
   },
   "crons": [

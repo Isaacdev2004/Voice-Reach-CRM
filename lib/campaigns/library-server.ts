@@ -15,7 +15,7 @@ type SavedMetadata = {
   entity_id: string;
   created_at: string;
   metadata?: {
-    blueprint?: { description?: string; audience?: string; goals?: string[] };
+    blueprint?: { id?: string; description?: string; audience?: string; goals?: string[] };
   };
 };
 async function savedMetadata(ownerId: string) {
@@ -28,7 +28,7 @@ async function savedMetadata(ownerId: string) {
   ).catch(() => []);
   const map = new Map<
     string,
-    { description?: string; audience?: string; goals?: string[] }
+    { editorKind?: "newsletter"; description?: string; audience?: string; goals?: string[] }
   >();
   for (const row of rows.sort((a, b) =>
     (b.created_at ?? "").localeCompare(a.created_at ?? ""),
@@ -36,6 +36,7 @@ async function savedMetadata(ownerId: string) {
     const bp = row.metadata?.blueprint;
     if (bp && !map.has(row.entity_id))
       map.set(row.entity_id, {
+        ...(bp.id?.startsWith("newsletter-") ? { editorKind: "newsletter" as const } : {}),
         description:
           typeof bp.description === "string" ? bp.description : undefined,
         audience: typeof bp.audience === "string" ? bp.audience : undefined,

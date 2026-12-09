@@ -1,9 +1,11 @@
 "use client";
+import { newsletterCampaign } from "@/lib/marketing/editorial/newsletter";
 import { draftFingerprint } from "@/lib/campaigns/draft-fingerprint";
 import { useAuth } from "@clerk/nextjs";
 import { useCampaignDraft } from "@/lib/hooks/use-campaign-draft";
 import { PREMIUM_CAMPAIGN_DRAFTS } from "@/lib/campaigns/premium-drafts";
 
+import { WorkspaceBusinessLogo } from "@/components/branding/workspace-brand-provider";
 import { PersonalizedPreviewModal } from "@/components/campaigns/personalized-preview-modal";
 import { AddCampaignStepModal } from "@/components/crm/add-campaign-step-modal";
 import { ChangeStepVoiceModal } from "@/components/crm/change-step-voice-modal";
@@ -46,7 +48,8 @@ type Toast = { message: string; tone: "success" | "error" };
 const inputClass =
   "w-full rounded-xl border border-outline-variant/20 bg-ivory/80 px-4 py-2 text-ink outline-none transition-colors focus:border-rose-gold/50";
 
-export function CampaignBuilderPage() {
+export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode?: boolean }) {
+  const editorHref = newsletterMode ? "/dashboard/newsletters?editor=1#campaign-builder" : "/dashboard/campaigns?editor=1#campaign-builder";
   const searchParams = useSearchParams();
   const router = useRouter();
   const editId = searchParams.get("edit");
@@ -69,6 +72,7 @@ export function CampaignBuilderPage() {
   >("editing");
   const [addStepOpen, setAddStepOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [editorialPreview, setEditorialPreview] = useState(false);
   const [editingStep, setEditingStep] = useState<CampaignStep | null>(null);
   const [activateOpen, setActivateOpen] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -100,7 +104,7 @@ export function CampaignBuilderPage() {
   useEffect(() => {
     if (!userId || recoveryOwner.current === userId) return;
     recoveryOwner.current = userId;
-    if (editId || searchParams.get("new") || searchParams.get("premium"))
+    if (editId || searchParams.get("new") || searchParams.get("premium") || searchParams.get("newsletter"))
       return;
     try {
       const pending = localStorage.getItem(
@@ -170,9 +174,9 @@ export function CampaignBuilderPage() {
     setActivationKey(crypto.randomUUID());
     setCampaign(createBlankCampaign());
     setDbCampaignId(null);
-    router.replace("/dashboard/campaigns#campaign-builder", { scroll: false });
+    router.replace(editorHref, { scroll: false });
     setCampaignStatus("editing");
-  }, [router]);
+  }, [router, editorHref]);
 
   const loadSampleTemplate = useCallback(
     (templateKey = "cold-lead-reengage") => {
@@ -190,7 +194,7 @@ export function CampaignBuilderPage() {
       if (!next) return;
       setCampaign(next);
       setDbCampaignId(null);
-      router.replace("/dashboard/campaigns#campaign-builder", {
+      router.replace(editorHref, {
         scroll: false,
       });
       setCampaignStatus("editing");
@@ -198,10 +202,25 @@ export function CampaignBuilderPage() {
         `“${next.name}” template loaded - edit steps, then save or activate.`,
       );
     },
-    [router],
+    [router, editorHref],
   );
 
   useEffect(() => {
+    const newsletterId = searchParams.get("newsletter");
+    if (newsletterId && !editId) {
+      const next = newsletterCampaign(newsletterId, () => crypto.randomUUID());
+      if (!next) { showToast("That newsletter template is unavailable.", "error"); return; }
+      if (draftDirtyRef.current && !window.confirm("Replace unsaved edits with this newsletter? A local recovery copy is retained.")) return;
+      setNewDraftId(crypto.randomUUID());
+      setActivationKey(crypto.randomUUID());
+      setBaseReady(true);
+      setCampaign(next);
+      setDbCampaignId(null);
+      setCampaignStatus("editing");
+      router.replace(editorHref, { scroll: false });
+      showToast("Newsletter draft ready. Review sender details and recipients before activation.");
+      return;
+    }
     const premium = searchParams.get("premium");
     const draft = premium
       ? PREMIUM_CAMPAIGN_DRAFTS.find((d) => d.revisionKey === premium)
@@ -214,14 +233,14 @@ export function CampaignBuilderPage() {
       });
       setDbCampaignId(null);
       setCampaignStatus("editing");
-      router.replace("/dashboard/campaigns#campaign-builder", {
+      router.replace(editorHref, {
         scroll: false,
       });
       return;
     }
     if (searchParams.get("new") === "1") {
       resetToNewCampaign();
-      router.replace("/dashboard/campaigns#campaign-builder", {
+      router.replace(editorHref, {
         scroll: false,
       });
       return;
@@ -313,7 +332,7 @@ export function CampaignBuilderPage() {
     return () => {
       cancelled = true;
     };
-  }, [editId, resetToNewCampaign, router, searchParams, userId]);
+  }, [editId, resetToNewCampaign, router, searchParams, userId, editorHref]);
 
   const handleAddStep = useCallback(
     (step: CampaignStep) => {
@@ -464,11 +483,7 @@ export function CampaignBuilderPage() {
   if (!userId || boundOwner !== userId)
     return <p role="status">Sign in to your campaign workspace.</p>;
 
-  return (
-    <div className={cn(DASHBOARD_PAGE_BODY, "space-y-8")}>
-      {toast ? <AppToast message={toast.message} tone={toast.tone} /> : null}
-
-      <section
+  const draftStatusPanel = (<section
         className="rounded-2xl border border-outline-variant/30 bg-ivory p-4"
         aria-label="Draft persistence"
       >
@@ -534,7 +549,28 @@ export function CampaignBuilderPage() {
             </button>
           </div>
         ) : null}
-      </section>
+      </section>);
+  if (newsletterMode) {
+    const emailStep = campaign.steps.length === 1 && campaign.steps[0].type === "email" ? campaign.steps[0] : null;
+    const updateEmail = (patch: Partial<CampaignStep>) => setCampaign(previous => ({...previous,steps:previous.steps.map((step,index)=> index===0 ? {...step,...patch} : step)}));
+    return <div className="newsletter-editor">
+      {toast && <AppToast message={toast.message} tone={toast.tone} />}
+      {draftStatusPanel}
+      {!emailStep ? <p role="status">This draft contains a full campaign sequence. <Link href={`/dashboard/campaigns?edit=${dbCampaignId ?? newDraftId}#campaign-builder`}>Continue in Campaign Builder</Link> to preserve and edit every step.</p> : <fieldset disabled={!draft.hydrated || activating} className="newsletter-editor-fields">
+        <div className="newsletter-editor-toolbar"><label>Newsletter name<input aria-label="Newsletter name" value={campaign.name} onChange={e=>setCampaign(previous=>({...previous,name:e.target.value}))}/></label><button className="newsletter-primary" disabled={savingTemplate} onClick={()=>void handleSaveTemplate()}>{savingTemplate ? "Saving…" : "Save Draft"}</button><button onClick={()=>setEditorialPreview(value=>!value)}>{editorialPreview ? "Back to editing" : "Preview newsletter"}</button><button onClick={()=>setPreviewOpen(true)}>Check personalized message</button></div>
+        {editorialPreview ? <article className="newsletter-editor-preview"><WorkspaceBusinessLogo/><h2>{emailStep.title}</h2><p className="newsletter-editor-copy">{emailStep.description}</p><small>Editorial Brand Kit preview. Merge fields are placeholders until personalized. Actual outgoing email is plain text; this layout and logo are not embedded in delivery.</small></article> : <><label>Subject line<input aria-label="Subject line" value={emailStep.title} onChange={e=>updateEmail({title:e.target.value})}/></label><label>Newsletter content<textarea aria-label="Newsletter content" value={emailStep.description} onChange={e=>updateEmail({description:e.target.value})}/></label><p>Your professional merge fields use your saved sender settings. <Link href="/dashboard/settings">Review professional information &amp; Brand Kit</Link>. Check the personalized message before choosing an audience.</p></>}
+        {liveCampaignHref && <Link className="newsletter-continue" href={liveCampaignHref}>Continue to campaign review →</Link>}
+        <p>Saved as a draft only. No audience is selected, campaign launched or email sent.</p>
+      </fieldset>}
+      {previewOpen && <PersonalizedPreviewModal open onClose={()=>setPreviewOpen(false)} steps={campaign.steps}/>}
+    </div>;
+  }
+
+  return (
+    <div className={cn(DASHBOARD_PAGE_BODY, "space-y-8")}>
+      {toast ? <AppToast message={toast.message} tone={toast.tone} /> : null}
+
+      {draftStatusPanel}
       <fieldset
         disabled={!draft.hydrated || activating}
         className="min-w-0 space-y-8 border-0 p-0"
