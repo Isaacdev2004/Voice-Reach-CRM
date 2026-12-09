@@ -93,6 +93,14 @@ export function OperatingAssistant({
     >([]),
     [provider, setProvider] = useState(""),
     [usage, setUsage] = useState("");
+  const studioEntry = useRef<string | null>(null);
+  useEffect(() => {
+    if (!fullRoute || studioEntry.current === owner) return;
+    studioEntry.current = owner;
+    if (new URLSearchParams(window.location.search).get("create") === "flyer") {
+      setCommand(current => current || workspaceActions.find(action => action.id === "flyer")!.prompt);
+    }
+  }, [fullRoute, owner]);
   const controller = useRef<AbortController | null>(null),
     active = useRef(true);
   useEffect(() => {

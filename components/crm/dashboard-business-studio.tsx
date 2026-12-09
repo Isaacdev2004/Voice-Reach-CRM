@@ -4,9 +4,9 @@ import { Icon } from "@/components/ui/icon";
 import "./dashboard-business-studio.css";
 
 const tools = [
-  { title: "Create a Newsletter", description: "Stay meaningfully connected.", href: "/dashboard/campaigns?new=1#campaign-builder", icon: "mail", detail: "Create an email step in the Campaign Builder." },
-  { title: "Design a Flyer", description: "Make a lasting impression.", href: "/dashboard/assistant", icon: "palette", detail: "Opens AI Assistant. Authorized AI access required." },
-  { title: "Create a Voice Script", description: "Find the right words.", href: "/dashboard/voice-scripts", icon: "mic", detail: "Open your existing Voice Scripts workspace." },
+  { title: "Create a Newsletter", description: "Stay meaningfully connected.", href: "/dashboard/newsletters", icon: "mail", detail: "Choose a newsletter and create a saved draft." },
+  { title: "Design a Flyer", description: "Make a lasting impression.", href: "/dashboard/assistant?create=flyer", icon: "palette", detail: "Opens AI Assistant. Authorized AI access required." },
+  { title: "Create a Voice Script", description: "Find the right words.", href: "/dashboard/voice-scripts?new=1", icon: "mic", detail: "Open your existing Voice Scripts workspace." },
   { title: "Build a Campaign", description: "Turn connections into opportunities.", href: "/dashboard/campaigns?new=1#campaign-builder", icon: "auto_awesome", detail: "Create a draft; review before activation." },
 ];
 
