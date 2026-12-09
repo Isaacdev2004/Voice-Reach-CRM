@@ -26,7 +26,8 @@
       "fix/growth-compact-ux": false,
       "feat/dashboard-business-studio": false,
       "fix/newsletter-and-campaign-studio": false,
-      "fix/newsletter-studio-entry": false
+      "fix/newsletter-studio-entry": false,
+      "fix/newsletter-draft-recovery": false
     }
   },
   "crons": [
