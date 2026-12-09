@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 type EnrollMode = "all" | "category" | "selected";
 
 type AddCampaignPeopleModalProps = {
+  active?: boolean;
   open: boolean;
   onClose: () => void;
   campaignId: string;
@@ -23,6 +24,7 @@ type AddCampaignPeopleModalProps = {
 
 
 export function AddCampaignPeopleModal({
+  active = false,
   open,
   onClose,
   campaignId,
@@ -73,6 +75,7 @@ export function AddCampaignPeopleModal({
   const selectAllInCategory=(category:string)=>{setSelectedCategory(category);setEnrollMode("category");};
 
   const handleConfirm = async () => {
+    if (active && !window.confirm("Add these contacts to an active campaign? Their saved sequence may begin when due, subject to permissions and sending safeguards.")) return;
     setSaving(true);
     setSaveError(null);
     const body =
