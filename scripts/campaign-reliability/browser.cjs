@@ -14,6 +14,7 @@ const esbuild = require("esbuild");
     entryPoints: [path.join(fixture, "entry.jsx")],
     bundle: true,
     write: false,
+    loader: { ".css": "empty" },
     jsx: "automatic",
     tsconfig: path.join(root, "tsconfig.json"),
     alias: {
@@ -81,6 +82,34 @@ const esbuild = require("esbuild");
     route.request().url().startsWith(origin) ? route.continue() : route.abort(),
   );
   try {
+    const newsletter = await browser.newPage();
+    await newsletter.route("**/*", route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
+    newsletter.on("dialog", dialog => dialog.accept());
+    await newsletter.addInitScript(() => {
+      if (!sessionStorage.getItem("qa-initialized")) {
+        sessionStorage.setItem("qa-initialized", "1");
+        sessionStorage.setItem("qa-missing-draft-storage", "1");
+      }
+    });
+    await newsletter.goto(origin + "/dashboard/newsletters?newsletter=custom");
+    await newsletter.getByText("Draft storage unavailable. Your local changes have not been saved to the server.", {exact:false}).first().waitFor();
+    await newsletter.getByLabel("Subject line", {exact:true}).fill("SYNTHETIC missing-storage recovery");
+    await newsletter.getByLabel("Newsletter content", {exact:true}).fill("SYNTHETIC retained content. No message sent.");
+    await newsletter.waitForFunction(() => Object.keys(localStorage).filter(k => k.startsWith("myari:campaign-draft:")).some(k => {
+      try {return JSON.parse(localStorage.getItem(k)).snapshot.steps[0].title === "SYNTHETIC missing-storage recovery";} catch {return false;}
+    }));
+    await newsletter.reload();
+    await newsletter.getByRole("button", {name:"Restore local edits into this draft"}).click();
+    ok(await newsletter.getByLabel("Subject line", {exact:true}).inputValue() === "SYNTHETIC missing-storage recovery");
+    await newsletter.evaluate(() => {window.__mode="ok";sessionStorage.removeItem("qa-missing-draft-storage");});
+    await newsletter.getByRole("button", {name:"Retry Save Draft",exact:true}).click();
+    await newsletter.getByText("Draft saved to your workspace.", {exact:true}).waitFor();
+    await newsletter.reload();
+    await newsletter.waitForFunction(() => document.querySelector('input[aria-label="Subject line"]')?.value === "SYNTHETIC missing-storage recovery");
+    ok(await newsletter.getByLabel("Newsletter content", {exact:true}).inputValue() === "SYNTHETIC retained content. No message sent.");
+    await newsletter.getByRole("button", {name:"Save Draft",exact:true}).click();
+    ok(await newsletter.evaluate(() => Object.values(JSON.parse(localStorage.getItem("qa-server") || "{}")).length) === 1);
+    await newsletter.close();
     await page.goto(origin + "/dashboard/campaigns");
     page.setDefaultTimeout(10000);
     await page

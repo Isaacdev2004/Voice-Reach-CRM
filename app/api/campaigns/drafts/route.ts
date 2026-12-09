@@ -15,11 +15,13 @@ export const GET = withApiHandler(async (request: Request) => {
     .eq("owner_id", owner)
     .eq("campaign_id", id)
     .maybeSingle();
-  if (error)
+  if (error) {
+    console.error("[campaign-drafts] storage_read_failed", { code: error.code });
     return apiError(
       "Draft storage unavailable. Your local changes have not been saved to the server.",
-      { status: 503 },
+      { status: 503, code: "draft_storage_unavailable" },
     );
+  }
   if (!data) return apiSuccess({ draft: null, versions: [], ownerId: owner });
   let versionQuery = supabaseAdmin
     .from("campaign_editor_versions")
@@ -146,6 +148,7 @@ export const POST = withApiHandler(async (request: Request) => {
     },
   );
   if (error) {
+    console.error("[campaign-drafts] storage_write_failed", { code: error.code });
     const conflict =
       /revision_conflict|draft_locked|revision_required|idempotency_mismatch/.test(
         error.message,
