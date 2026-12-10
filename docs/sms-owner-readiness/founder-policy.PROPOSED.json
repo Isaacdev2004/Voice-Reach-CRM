@@ -1,0 +1,79 @@
+{
+  "policyVersion": "myari-founder-personal-2026-12-10-v2",
+  "status": "approved-in-principle-not-installed",
+  "ownerId": "user_3K3RSKGuUrGj35waMWovWke7S9K",
+  "verifiedPrimaryEmailAtGrant": "Kikzenyc@gmail.com",
+  "identitySource": "existing-production-clerk-server-auth",
+  "expiresAt": null,
+  "revocable": true,
+  "inheritance": "none",
+  "productAccess": "all-existing-authorized-product-capabilities",
+  "displayClassification": "Founder \u2014 permanent access",
+  "stripeBillingState": "preserve-actual-provider-state",
+  "stripeSubscriptionRequiredForFounderGrant": false,
+  "ordinarySubscriberRules": "unchanged",
+  "usageHistory": "preserve",
+  "usagePeriod": "UTC-calendar-month-and-UTC-calendar-day",
+  "limits": {
+    "smsSegments": {
+      "daily": 200,
+      "monthly": 2000
+    },
+    "emailRecipients": {
+      "daily": 500,
+      "monthly": 10000
+    },
+    "voicemailDrops": {
+      "daily": 40,
+      "monthly": 200
+    },
+    "aiTier": "pro",
+    "aiMonthly": {
+      "requests": 1200,
+      "message_drafts": 700,
+      "campaign_drafts": 30,
+      "tasks": 500,
+      "calendar_events": 200,
+      "documents": 30,
+      "transcription_seconds": 10800,
+      "sapphire_seconds": 2400,
+      "workflows": 80
+    },
+    "automaticOverages": false,
+    "budgetEnforcement": "require-verified-rates-and-conservative-atomic-reservations-before-activation",
+    "aiStandardMultiplier": 2,
+    "proposedPaidProviderSpendingCapUsdMonthly": 50,
+    "spendingCapPrecedesAllNumericAllowances": true,
+    "spendingCapScope": "all-attributable-owner-provider-charges-including-carrier-fees-and-allocated-existing-fixed-fees",
+    "unknownRateOrCost": "deny-new-chargeable-activity"
+  },
+  "providerReadiness": "unchanged-and-required",
+  "smsAuthorization": "reviewed-sender-specific-service-consent-plus-owned-context-only-for-tollfree",
+  "allProductionMutationAuthorization": false,
+  "usageVisibility": {
+    "used": true,
+    "reserved": true,
+    "uncertain": true,
+    "remaining": true,
+    "periodResets": true,
+    "spendAndNumericalCaps": true
+  },
+  "warnings": {
+    "thresholdPercentages": [
+      75,
+      90
+    ],
+    "delivery": "in-app-only",
+    "deduplication": "owner-policy-period-capability-threshold",
+    "automaticOutboundNotifications": false
+  },
+  "adjustability": {
+    "newDeploymentRequiredForAllowanceChanges": false,
+    "proposedStorage": "versioned-owner-bound-private-policy-events-in-existing-audit-infrastructure",
+    "identityGrantMutableThroughLimitsEditor": false,
+    "changesRequireAuthenticatedPinnedFounderOrExplicitlyAuthorizedOperator": true,
+    "compareAndSwapAndAuditRequired": true,
+    "runtimePolicyReaderAndAdminControlsImplemented": false
+  },
+  "implementationStatus": "policy-contract-only-no-production-entitlement-grant"
+}
