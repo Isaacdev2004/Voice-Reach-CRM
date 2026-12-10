@@ -4,6 +4,7 @@ import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { assignmentForOwner } from "@/lib/messaging/isv/service";
 import { normalizeE164 } from "@/lib/communications/inbound";
 import { OWNER_SMS_OWNER_ID, SUBMITTED, ownerSmsServiceConsentIssue } from "./store";
+import { isTollfree, assertOwnerTollfree } from "@/lib/messaging/isv/tollfree";
 import { OWNER_SMS } from "./program";
 import { ServiceContext, renderOwnerServiceMessage } from "./service-context";
 import type { SendRequest } from "@/lib/providers/types";
@@ -25,6 +26,7 @@ export async function authorizeOwnerServiceRequest(request: SendRequest) {
   const assignment = await assignmentForOwner(request.ownerId);
   if (!assignment || assignment.owner_id !== request.ownerId || assignment.approved_purpose !== "service" ||
       (request.from && request.from !== assignment.from_number)) throw Error("Service sender purpose mismatch.");
+  if (isTollfree(assignment)) assertOwnerTollfree(assignment);
   const rendered = await renderOwnerServiceMessage({...input,ownerId:request.ownerId,contactId:request.contactId},phone);
   const operation = `owner-service:${createHash("sha256").update(JSON.stringify([
     request.ownerId, assignment.id, request.contactId, phone, input.purpose, input.contextId, rendered.contextVersion,
@@ -41,6 +43,7 @@ export async function authorizeOwnerServiceRequest(request: SendRequest) {
       mode:"live",outcome:"accepted",phone,receiptId:receipt.data.id,receiptDigest:receipt.data.metadata.digest,assignmentId:assignment.id,accountSid:assignment.account_sid,
       fromNumber:assignment.from_number,campaignSid:assignment.campaign_sid,
       messagingServiceSid:assignment.messaging_service_sid,confirmationVersion:OWNER_SMS.version,
+      ...(isTollfree(assignment)?{registrationKind:"toll_free",tollfreeVerificationSid:assignment.tollfree_verification_sid}:{}),
     }).order("created_at",{ascending:false}).limit(1).maybeSingle();
   if (confirmation.error || confirmation.data?.metadata?.scope?.service !== true ||
       !/^SM[0-9a-f]{32}$/i.test(confirmation.data.metadata.providerSid || ""))

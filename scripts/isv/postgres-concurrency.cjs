@@ -71,6 +71,7 @@ function sql(input) {
     "t",
   );
   await sql(migration);
+  await sql(fs.readFileSync(path.join(__dirname,"../../docs/sms-owner-readiness/proposed/owner_tollfree_compatibility.sql"),"utf8"));
   await sql(fs.readFileSync(path.join(__dirname,"../../docs/sms-owner-readiness/proposed/owner_sms_purpose_claim.sql"),"utf8"));
   const business = "00000000-0000-4000-8000-000000000001",
     assignment = "00000000-0000-4000-8000-000000000002",

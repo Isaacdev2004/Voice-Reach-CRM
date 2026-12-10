@@ -44,9 +44,9 @@ export const twilioProvider: ProviderAdapter = {
       const params = new URLSearchParams({
         To: to,
         From: assignment.from_number,
-        MessagingServiceSid: assignment.messaging_service_sid!,
         Body: request.body ?? "",
       });
+      if (assignment.messaging_service_sid) params.set("MessagingServiceSid", assignment.messaging_service_sid);
       if (
         process.env.DELIVERY_EVIDENCE_ENABLED === "true" &&
         process.env.APP_BASE_URL

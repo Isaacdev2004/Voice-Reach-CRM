@@ -73,7 +73,7 @@
     "test:contact-allowance": "node scripts/contact-allowance.test.cjs && node scripts/contact-allowance/import.test.cjs && node scripts/contact-allowance/identity.test.cjs",
     "test:campaign-reliability": "node scripts/campaign-reliability/database.cjs && node scripts/campaign-reliability/api.cjs",
     "test:campaign-reliability-browser": "node scripts/campaign-reliability/browser.cjs",
-    "test:owner-sms": "node scripts/owner-sms-consent.test.cjs && node scripts/owner-sms-manager.test.cjs && node scripts/owner-sms-confirmation.test.cjs && node scripts/owner-sms-service.test.cjs && node scripts/owner-sms-staging-api.test.cjs && node scripts/owner-sms-boundary.test.cjs",
+    "test:owner-sms": "node scripts/owner-sms-consent.test.cjs && node scripts/owner-sms-manager.test.cjs && node scripts/owner-sms-confirmation.test.cjs && node scripts/owner-sms-service.test.cjs && node scripts/owner-sms-staging-api.test.cjs && node scripts/owner-sms-boundary.test.cjs && node scripts/owner-tollfree.test.cjs",
     "test:owner-sms-browser": "node scripts/owner-sms-browser.cjs && node scripts/owner-sms-manager-browser.cjs",
     "test:contacts-pipeline-browser": "node scripts/contacts-pipeline-browser.cjs",
     "test:growth": "node scripts/growth-model.test.cjs && node scripts/growth-api.test.cjs && node scripts/growth-database.test.cjs && node scripts/growth-release-package.test.cjs && node scripts/verify-growth-preview-isolation.test.cjs && node scripts/growth-journey.test.cjs",

@@ -1,3 +1,4 @@
+import { isTollfree, assertOwnerTollfree } from "@/lib/messaging/isv/tollfree";
 import "server-only";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { OWNER_SMS, OWNER_SMS_DISCLOSURES } from "./program";
@@ -50,12 +51,12 @@ export async function loadOwnerSmsStagingContext(input:StagingConsentInput,expec
   const scopes = receipt.reviewedScopes;
   if ((!scopes.service && !scopes.marketing) || (scopes.service && !receipt.selected.service) || (scopes.marketing && !receipt.selected.marketing))
     throw Error("invalid_scope");
+  if(isTollfree(assignment)) assertOwnerTollfree(assignment);
   const verifiedAt = Date.parse(assignment.verified_at || "");
   const business = await db.from("isv_sending_businesses").select("legal_name,verified_at").eq("owner_id",input.ownerId).eq("id",assignment.business_id).maybeSingle();
   if (business.error || business.data?.legal_name !== OWNER_SMS.legalName || !business.data.verified_at ||
       assignment.registration_status !== "approved" || assignment.verification_source !== "twilio_api" ||
-      !assignment.provider_evidence_reference || !assignment.number_associated || !assignment.messaging_service_sid ||
-      !assignment.brand_sid || !assignment.campaign_sid || !assignment.phone_sid || !Number.isFinite(verifiedAt) || verifiedAt>now || now-verifiedAt>86400000)
+      !assignment.provider_evidence_reference || !assignment.number_associated || (!isTollfree(assignment) && (!assignment.messaging_service_sid || !assignment.brand_sid || !assignment.campaign_sid)) || !assignment.phone_sid || !Number.isFinite(verifiedAt) || verifiedAt>now || now-verifiedAt>86400000)
     throw Error("provider_not_ready");
   const contact = await db.from("contacts").select("owner_id,phone,dnc,opt_out_requested").eq("owner_id",input.ownerId).eq("id",input.contactId).maybeSingle();
   if (contact.error || !contact.data || normalizeE164(contact.data.phone || "") !== phone || contact.data.dnc || contact.data.opt_out_requested)
