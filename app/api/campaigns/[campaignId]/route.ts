@@ -1,3 +1,6 @@
+import { reviewCampaignLaunch } from "@/lib/campaigns/launch-review";
+import { campaignDiagnosticsAllowed } from "@/lib/campaigns/diagnostics-access";
+import { pickAdapterForChannel } from "@/lib/providers/registry";
 import { readDelivery } from "@/lib/delivery/store";
 import { summarizeDelivery } from "@/lib/delivery/metrics";
 import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
@@ -90,7 +93,7 @@ export const GET = withApiHandler<RouteContext>(async (_request, context) => {
       summarizeDelivery(d.records.filter((r) => r.campaign_id === campaignId)),
     )
     .catch(() => null);
-  const recipients = (recipientsRes.data ?? []).map((r) => {
+  const recipients = (recipientsRes.data ?? []).filter(r => r.delivery_status !== "removed").map((r) => {
     const contact = Array.isArray(r.contacts) ? r.contacts[0] : r.contacts;
     return { ...r, contacts: contact?.owner_id === ownerId ? contact : null };
   });
@@ -202,7 +205,7 @@ export const GET = withApiHandler<RouteContext>(async (_request, context) => {
     deliveryMetrics,
     runCounts,
     blockedReport,
-    diagnostics,
+    ...(campaignDiagnosticsAllowed(ownerId) ? { diagnostics } : {}),
   });
 });
 
@@ -219,6 +222,7 @@ const PatchSchema = z.object({
    * Pause by setting false - scheduled runs stay queued but will not fire.
    */
   liveLaunched: z.boolean().optional(),
+  launchReviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
 
 export const PATCH = withApiHandler<RouteContext>(async (request, context) => {
@@ -227,6 +231,8 @@ export const PATCH = withApiHandler<RouteContext>(async (request, context) => {
   const invalid = requireCampaignUuid(campaignId);
   if (invalid) return invalid;
   const body = PatchSchema.parse(await request.json());
+  if (body.provider !== undefined && !campaignDiagnosticsAllowed(ownerId)) return apiError("Campaign delivery modes are managed by MyARI.", {status:403});
+  if (body.liveLaunched === true && (body.provider !== undefined || body.name || body.voiceAssetId !== undefined)) return apiError("Save campaign changes separately before launch.", {status:409});
 
   let linkResult: Awaited<ReturnType<typeof linkVoiceAssetToCampaign>> | null =
     null;
@@ -293,6 +299,7 @@ export const PATCH = withApiHandler<RouteContext>(async (request, context) => {
     // Explicit unlink of campaign default only
   }
 
+  let launchUpdatedAt: string | null = null;
   const updates: Record<string, unknown> = {
     updated_at: new Date().toISOString(),
   };
@@ -319,19 +326,14 @@ export const PATCH = withApiHandler<RouteContext>(async (request, context) => {
           code: "live_outbound_paused",
         });
       }
-      const { data: current } = await supabaseAdmin
-        .from("campaigns")
-        .select("provider")
-        .eq("id", campaignId)
-        .eq("owner_id", ownerId)
-        .maybeSingle();
-      const provider = (body.provider ?? current?.provider ?? "mock") as string;
-      if (!isLiveCampaignProvider(provider)) {
-        return apiError(
-          "Switch this campaign to Live before launching. Simulation campaigns do not need Launch.",
-          { status: 400, code: "not_live_campaign" },
-        );
-      }
+      if (!body.launchReviewToken) return apiError("Review this campaign before launching.", {status:409});
+      const review = await reviewCampaignLaunch(ownerId, campaignId);
+      if (review.campaign.live_launched) return apiOk({campaign:review.campaign});
+      if (body.launchReviewToken !== review.token) return apiError("The campaign or audience changed. Review again before launching.", {status:409});
+      if (!review.ready) return apiError(review.issues.join(" "), {status:409});
+      if (body.provider !== undefined || body.name || body.voiceAssetId !== undefined) return apiError("Save campaign changes separately before launch.", {status:409});
+      updates.provider = review.campaign.provider === "mock" ? (review.channels.includes("voicemail") ? pickAdapterForChannel("voicemail").id : "resend") : review.campaign.provider;
+      launchUpdatedAt = review.updatedAt;
       updates.live_launched = true;
       updates.status = "sending";
       await rebuildScheduledStepRuns(ownerId, campaignId);
@@ -340,13 +342,10 @@ export const PATCH = withApiHandler<RouteContext>(async (request, context) => {
     }
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("campaigns")
-    .update(updates)
-    .eq("id", campaignId)
-    .eq("owner_id", ownerId)
-    .select("*, voice_assets(id, owner_id, title, approved, storage_path)")
-    .single();
+  let updateQuery = supabaseAdmin.from("campaigns").update(updates).eq("id", campaignId).eq("owner_id", ownerId);
+  if (launchUpdatedAt) updateQuery = updateQuery.eq("updated_at", launchUpdatedAt).eq("live_launched", false);
+  const { data, error } = await updateQuery.select("*, voice_assets(id, owner_id, title, approved, storage_path)").maybeSingle();
+  if (launchUpdatedAt && !error && !data) return apiError("Campaign changed or was already launched. Refresh before continuing.", {status:409});
 
   // Older DBs may not have live_launched yet
   if (error?.message?.toLowerCase().includes("live_launched")) {
