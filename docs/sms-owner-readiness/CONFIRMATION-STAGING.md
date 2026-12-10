@@ -1,5 +1,7 @@
 # Recurring opt-in confirmation — isolated prototype, NOT live
 
+Current consolidated implementation: [CONSOLIDATED-OWNER-SMS.md](CONSOLIDATED-OWNER-SMS.md). PR87 now includes the service simulation and related PR86 signed-STOP correction. This file retains the earlier prototype rationale.
+
 ## Policy evidence and limit
 
 Owner supplied https://help.twilio.com/articles/11847054539547 and reports that recurring web opt-ins require immediate confirmation. Direct retrieval failed CONNECT403 under this environment's published network policy. The article has NOT been independently read. Relevant text was requested asynchronously. No statement that Twilio permits confirmation before MyARI manual review, or accepts this exact alternative timing, is established by this work. Do not claim a policy exception or register an unimplemented confirmation flow.

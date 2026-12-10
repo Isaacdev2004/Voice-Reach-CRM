@@ -21,10 +21,8 @@ export function confirmationText(scopes: {service:boolean;marketing:boolean}) {
  * A recipient-originated JOIN is a candidate final double-opt-in, pending policy review.
  * The existing web form remains unchanged and sends nothing.
  */
-export async function simulateOwnerConfirmation(input: {
-  ownerId: string; receiptId: string; contactId: string; request: Request;
-  page?: number; outcome?: "accepted" | "rejected" | "unknown";
-}) {
+export type StagingConsentInput = {ownerId:string;receiptId:string;contactId:string;page?:number};
+export function assertOwnerSmsSandbox(input:StagingConsentInput) {
   if (process.env.VERCEL_ENV !== "preview" ||
       process.env.OWNER_SMS_CONFIRMATION_MODE !== "synthetic" ||
       process.env.ALLOW_LIVE_OUTBOUND !== "false" ||
@@ -33,21 +31,14 @@ export async function simulateOwnerConfirmation(input: {
   if (input.ownerId !== OWNER_SMS_OWNER_ID || !/^[0-9a-f-]{36}$/i.test(input.receiptId) ||
       !Number.isInteger(input.page ?? 0) || (input.page ?? 0) < 0 || (input.page ?? 0) > 100)
     throw Error("invalid_confirmation_context");
-  const text = await input.request.text();
-  if (Buffer.byteLength(text) > 4096) throw Error("invalid_event");
-  const fields = new URLSearchParams(text), raw = Object.fromEntries(fields);
-  if ([...new Set(fields.keys())].some(k => fields.getAll(k).length !== 1)) throw Error("ambiguous_event");
-  const assignment = await assignmentForOwner(input.ownerId);
-  if (!assignment || assignment.owner_id !== input.ownerId || raw.AccountSid !== assignment.account_sid ||
-      normalizeE164(raw.To || "") !== assignment.from_number || !/^SM[0-9a-f]{32}$/i.test(raw.MessageSid || ""))
-    throw Error("sender_mismatch");
-  const token = await resolveCredential(input.ownerId, assignment.account_sid);
-  if (!validateTwilioSignature(token, input.request.headers.get("x-twilio-signature") || "", twilioWebhookPublicUrl(input.request), raw))
-    throw Error("invalid_signature");
-  if (raw.OptOutType || raw.Body?.trim() !== `JOIN ${input.receiptId}`) throw Error("not_a_confirmation_request");
-  const phone = normalizeE164(raw.From || "");
+}
+export async function loadOwnerSmsStagingContext(input:StagingConsentInput,expectedPhone?:string) {
+  assertOwnerSmsSandbox(input);
+  const assignment=await assignmentForOwner(input.ownerId);
+  if(!assignment || assignment.owner_id!==input.ownerId)throw Error("sender_mismatch");
   const {submissions,historyLimited} = await listOwnerSmsSubmissions(input.ownerId,input.page ?? 0);
   const receipt = submissions.find(r => r.id === input.receiptId);
+  const phone = expectedPhone ?? receipt?.phone;
   if (historyLimited || !receipt || receipt.phone !== phone || receipt.status !== "approved" ||
       receipt.version !== OWNER_SMS.version || receipt.source !== `https://www.myari.io${OWNER_SMS.path}` ||
       receipt.disclosures.service !== OWNER_SMS_DISCLOSURES.service || receipt.disclosures.marketing !== OWNER_SMS_DISCLOSURES.marketing)
@@ -81,6 +72,30 @@ export async function simulateOwnerConfirmation(input: {
   const {workspace,profile} = await loadWorkspaceSettings(input.ownerId,{outbound:true});
   if (isInQuietHours({quietHoursStart:workspace.quietHoursStart,quietHoursEnd:workspace.quietHoursEnd,timeZone:profile.timezone}))
     throw Error("quiet_hours_no_enrollment");
+  return {receipt,assignment,phone:phone!,scopes,now,profile};
+}
+
+export async function simulateOwnerConfirmation(input: {
+  ownerId: string; receiptId: string; contactId: string; request: Request;
+  page?: number; outcome?: "accepted" | "rejected" | "unknown";
+}) {
+  assertOwnerSmsSandbox(input);
+  const text = await input.request.text();
+  if (Buffer.byteLength(text) > 4096) throw Error("invalid_event");
+  const fields = new URLSearchParams(text), raw = Object.fromEntries(fields);
+  if ([...new Set(fields.keys())].some(k => fields.getAll(k).length !== 1)) throw Error("ambiguous_event");
+  const assignment = await assignmentForOwner(input.ownerId);
+  if (!assignment || assignment.owner_id !== input.ownerId || raw.AccountSid !== assignment.account_sid ||
+      normalizeE164(raw.To || "") !== assignment.from_number || !/^SM[0-9a-f]{32}$/i.test(raw.MessageSid || ""))
+    throw Error("sender_mismatch");
+  const token = await resolveCredential(input.ownerId, assignment.account_sid);
+  if (!validateTwilioSignature(token, input.request.headers.get("x-twilio-signature") || "", twilioWebhookPublicUrl(input.request), raw))
+    throw Error("invalid_signature");
+  if (raw.OptOutType || raw.Body?.trim() !== `JOIN ${input.receiptId}`) throw Error("not_a_confirmation_request");
+  const phone = normalizeE164(raw.From || "");
+  const context = await loadOwnerSmsStagingContext(input,phone ?? "");
+  if(context.assignment.id!==assignment.id || context.assignment.from_number!==assignment.from_number || context.assignment.account_sid!==assignment.account_sid)throw Error("sender_changed");
+  const {scopes,now}=context;
   // Existing audit primary-key uniqueness reserves once per receipt, then once per phone/sender/UTC day.
   // Uncertain outcomes remain reserved; no automatic retry or consent/suppression change.
   const body = confirmationText(scopes), key = routingId(`owner-confirmation:${input.ownerId}:${input.receiptId}`);
@@ -90,7 +105,7 @@ export async function simulateOwnerConfirmation(input: {
   const daily = await db.from("audit_logs").insert({id:routingId(`owner-confirmation-day:${input.ownerId}:${assignment.from_number}:${phone}:${new Date(now).toISOString().slice(0,10)}`),owner_id:input.ownerId,action:"OWNER_SMS_CONFIRMATION_SIMULATION_DAILY_LIMIT",entity_type:"owner_sms_consent",entity_id:input.receiptId,metadata:{mode:"synthetic",sendingAuthorized:false}});
   if (daily.error) throw Error(daily.error.code === "23505" ? "daily_confirmation_limit" : "reservation_unavailable");
   const outcome = input.outcome ?? "accepted";
-  const result = await db.from("audit_logs").insert({id:routingId(`owner-confirmation-result:${key}`),owner_id:input.ownerId,action:"OWNER_SMS_CONFIRMATION_SIMULATION_RESULT",entity_type:"owner_sms_consent",entity_id:input.receiptId,metadata:{mode:"synthetic",outcome,body,sendingAuthorized:false,enrollmentActivated:false}});
+  const result = await db.from("audit_logs").insert({id:routingId(`owner-confirmation-result:${key}`),owner_id:input.ownerId,action:"OWNER_SMS_CONFIRMATION_SIMULATION_RESULT",entity_type:"owner_sms_consent",entity_id:input.receiptId,metadata:{mode:"synthetic",outcome,body,scope:scopes,assignmentId:assignment.id,accountSid:assignment.account_sid,fromNumber:assignment.from_number,campaignSid:assignment.campaign_sid,messagingServiceSid:assignment.messaging_service_sid,brandSid:assignment.brand_sid,phone,phoneControlEvent:raw.MessageSid,confirmationVersion:OWNER_SMS.version,sendingAuthorized:false,enrollmentActivated:false}});
   if (result.error) throw Error("outcome_unavailable_do_not_retry");
   return {status:`simulated_${outcome}`,body,scope:scopes,sendingAuthorized:false,enrollmentActivated:false} as const;
 }

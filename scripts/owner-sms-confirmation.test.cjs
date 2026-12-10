@@ -20,7 +20,8 @@ async function setup(scopes={service:true,marketing:false},review=true){
  const run=(changes={},options={})=>engine.simulateOwnerConfirmation({ownerId:owner,receiptId:receipt,contactId:f.id(901),request:request(changes),...options});
  return {...f,store,engine,owner,receipt,phone,assignment,request,run};
 }
-(async()=>{
+module.exports={setup};
+if(require.main===module)(async()=>{
  let checks=0;const ok=v=>{assert(v);checks++;};const deny=async(fn,pattern)=>{await assert.rejects(fn,pattern);checks++;};
  for(const scopes of [{service:true,marketing:false},{service:false,marketing:true},{service:true,marketing:true}]){
   const f=await setup(scopes);const before=JSON.stringify(f.tables.audit_logs);const r=await f.run();
