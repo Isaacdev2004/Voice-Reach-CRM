@@ -7,7 +7,7 @@ permissions:
 jobs:
   verify-public-production:
     if: github.event_name == 'workflow_dispatch' || (github.event.context == 'Vercel' && github.event.state == 'success' && contains(github.event.branches.*.name, 'main'))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -17,9 +17,28 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Verify release artwork and authentication gate
+        run: |
+          set -euo pipefail
+          origin=https://www.myari.io
+          for path in / /pricing /features/campaign-builder /sign-in; do
+            code=$(curl --fail --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' "$origin$path")
+            test "$code" = 200
+            echo "$path $code"
+          done
+          editorial=public/brand/campaigns/editorial
+          for asset in "$editorial"/*.webp; do
+            remote=$(mktemp)
+            curl --fail --silent --show-error --max-time 20 "$origin/${asset#public/}" -o "$remote"
+            cmp "$asset" "$remote"
+            rm "$remote"
+            echo "Live asset matches release: ${asset##*/}"
+          done
+          code=$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' "$origin/api/campaigns/00000000-0000-4000-8000-000000000101")
+          case "$code" in 401|403|302|307|308) echo "Campaign API requires authentication ($code)" ;; *) echo "Unexpected anonymous campaign response ($code)"; exit 1 ;; esac
       - run: npm ci
       - run: npm install --no-save playwright@1.56.1
-      - run: npx playwright install --with-deps chrome
+      - run: google-chrome --version
       - name: Verify public routes, pricing toggle and actual video playback
         run: node scripts/public-live-qa.cjs
       - uses: actions/upload-artifact@v4
