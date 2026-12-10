@@ -48,7 +48,7 @@ function sql(input) {
 }
 (async () => {
   await sql(
-    "create role anon;create role authenticated;create role service_role bypassrls;grant usage on schema public to service_role;create table contacts(id uuid primary key,owner_id text,phone text,dnc boolean default false,opt_out_requested boolean default false);grant select on contacts to service_role;",
+    "create role anon;create role authenticated;create role service_role bypassrls;grant usage on schema public to service_role;create table contacts(id uuid primary key,owner_id text,first_name text not null default 'SYNTHETIC',phone text,dnc boolean default false,opt_out_requested boolean default false);grant select on contacts to service_role;",
   );
   await sql(
     fs.readFileSync(
