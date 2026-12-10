@@ -5,7 +5,7 @@ export async function ownedRows<T>(
   columns: string,
   ownerId: string,
   campaignId?: string,
-  extra: Record<string, string> = {},
+  extra: Record<string, string | string[]> = {},
 ): Promise<T[]> {
   const all: T[] = [];
   const seen = new Set<string>();
@@ -19,7 +19,7 @@ export async function ownedRows<T>(
       .order("id", { ascending: true })
       .range(offset, offset + size - 1);
     if (campaignId) q = q.eq("campaign_id", campaignId);
-    for (const [key, value] of Object.entries(extra)) q = q.eq(key, value);
+    for (const [key, value] of Object.entries(extra)) q = Array.isArray(value) ? q.in(key, value) : q.eq(key, value);
     const { data, error, count } = await q;
     if (
       error ||

@@ -206,6 +206,7 @@ function fixture() {
         return actor;
       },
     },
+    "@/lib/campaigns/diagnostics-access": { campaignDiagnosticsAllowed: actor => actor === owner },
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
     "@/lib/audit": { writeAuditLog: async (e) => calls.push({ audit: e }) },
     "@/lib/settings/load-workspace": {

@@ -1,4 +1,5 @@
 import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
+import { campaignDiagnosticsAllowed } from "@/lib/campaigns/diagnostics-access";
 import { requireUserId } from "@/lib/auth";
 import { runDueStepRuns } from "@/lib/campaigns/engine";
 import { isUuid } from "@/lib/contacts/is-uuid";
@@ -8,6 +9,7 @@ type RouteContext = { params: Promise<{ campaignId: string }> };
 
 export const POST = withApiHandler<RouteContext>(async (_request, context) => {
   const ownerId = await requireUserId();
+  if (!campaignDiagnosticsAllowed(ownerId)) return apiError("Internal campaign testing access is required.", {status:403});
   const { campaignId } = await context.params;
 
   if (!isUuid(campaignId)) {

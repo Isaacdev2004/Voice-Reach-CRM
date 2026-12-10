@@ -1,4 +1,5 @@
 import { previewSequence } from "@/lib/campaigns/sequence-preview";
+import { campaignDiagnosticsAllowed } from "@/lib/campaigns/diagnostics-access";
 import { loadWorkspaceSettings } from "@/lib/settings/load-workspace";
 import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
 import { requireUserId } from "@/lib/auth";
@@ -26,6 +27,7 @@ const BodySchema = z.object({
 
 export const POST = withApiHandler<RouteContext>(async (request, context) => {
   const ownerId = await requireUserId();
+  if (!campaignDiagnosticsAllowed(ownerId)) return apiError("Internal campaign testing access is required.", {status:403});
   const { campaignId } = await context.params;
   const body = BodySchema.parse(await request.json());
   const live = body.mode === "live";
