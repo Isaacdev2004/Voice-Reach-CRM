@@ -8,7 +8,8 @@ async function prepared(scopes={service:true,marketing:false},confirm=true){
  const service=f.load('lib/messaging/owner-sms/service-staging');
  return {...f,input,send:patch=>service.simulateOwnerServiceMessage({...input,...patch})};
 }
-(async()=>{
+module.exports={prepared};
+if(require.main===module)(async()=>{
  let checks=0;const ok=v=>{assert(v);checks++;};const deny=async(fn,pattern)=>{await assert.rejects(fn,pattern);checks++;};
  const pending=await prepared(undefined,false);await deny(()=>pending.send(),/completed_confirmation_required/);
  const f=await prepared();const r=await f.send();ok(r.status==='simulated_accepted'&&r.classification==='service'&&!r.sendingAuthorized);

@@ -1,5 +1,11 @@
 # Consolidated owner SMS — staging only
 
+## Integrated staging gateway
+
+POST /api/owner/sms-consent/staging connects the confirmation and service engines. It requires the existing authorized owner session, same-origin JSON, strict action/context schemas, bounded body and synthetic staging mode. Production, live-enabled, foreign owner, cross-origin, arbitrary copy and unsupported classifications fail. Confirmation action still validates a provider-signed proof; browser identity alone is not phone-control proof. Every successful response is marked simulated with sendingAuthorized=false. It has no real provider adapter and creates no enrollment. No staging/Production flag has been installed or changed.
+
+17 additional actual-route checks passed under synthetic authentication/database, including a complete confirmation action followed by the service gateway, repeat refusal, CSRF/auth/unknown-field checks and Production/live-enabled denial. This is not authenticated hosted browser acceptance. The source route is disabled by default; no public signup behavior has changed.
+
 Authoritative review path: PR87 now includes PR86's signed-STOP fix. Accepted owner/Work findings: existing use case LOW_VOLUME; approved Brand and primary profile list MyARI.io; Support ticket30658834 awaits correction guidance; seven campaign fields restored; four consent paths published; service/marketing preferences independent. Do not change LOW_VOLUME to LOW_VOLUME_MIXED or overwrite restored fields without review.
 
 ## Implemented sequence
