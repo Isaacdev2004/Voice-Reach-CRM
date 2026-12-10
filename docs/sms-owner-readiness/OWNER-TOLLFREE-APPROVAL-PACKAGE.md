@@ -3,45 +3,69 @@
 10 December 2026. This supersedes the earlier smaller founder allowances. No Production SQL,
 entitlement, billing, provider, flag or live-message changes are authorized/performed.
 
-## Approved-in-principle founder policy — not installed
+## Revised two-account internal policy — staging implemented, Production NOT authorized
 
-Personal immutable Production Clerk ID: user_3K3RSKGuUrGj35waMWovWke7S9K only. No inheritance to
-hello, Team roles, email domains or other subscribers. Exact server-authenticated ID is mandatory;
-verified primary email is a secondary grant-time identity check, never the authority by itself.
+This section supersedes all earlier founder-only quantities and excludes ordinary subscribers.
+Personal founder: `user_3K3RSKGuUrGj35waMWovWke7S9K`.
+Separate hello tenant: `user_3LbCsPoH76YvWJhXwzhHPzltnoR`.
+No email matching, domain wildcard, inherited membership or shared data access is used.
 
-Contract: [founder-policy.PROPOSED.json](founder-policy.PROPOSED.json)
-SHA-256 ed425c933d37b0569c3efe0fad925c76a01252e12e376e3929b822e07891f603.
+Both: permanent complimentary premium/Pro AI product access, no trial expiration or Stripe
+subscription requirement. Each has 10,000 SMS segments, email recipients, voicemail drops and AI
+interactions per UTC day. Monthly numerical quotas are removed. Personal $50 monthly budget;
+**proposed hello $50 monthly budget requires approval**. Neither budget authorizes expenditure.
+Existing Stripe records, subscription states, historical counters and all contact limits are preserved.
 
-- Permanent, revocable access to all existing premium and AI product functionality; no trial expiry,
-  no requirement to buy a recurring Stripe subscription from MyARI. Ordinary trial/canceled access
-  gates must use effective founder access rather than overwrite raw Stripe billing truth.
-- Display Founder — permanent access; preserve actual Stripe state separately in billing details.
-  No subscription creation, cancellation, payment, refund, invoice change or billing mutation.
-- SMS 2,000 segments/month,200/day; email 10,000 recipients/month,500/day; ringless voicemail
-  200 drops/month,40/day. No automatic overages or implicit provider activation.
-- Highest EXISTING configured AI tier is Pro. Twice all its standard monthly allowances:
-  1,200 requests;700 message drafts;30 campaign drafts;500 tasks;200 calendar events;30 documents;
-  10,800 transcription seconds;2,400 Sapphire seconds;80 workflows. No new tier or provider purchase.
-- Proposed paid-provider cap $50/month takes precedence over EVERY numerical allowance. Count
-  used plus reserved/uncertain activity; include verified attributable carrier/provider fees and
-  allocated existing fixed costs. Unknown rates/costs or unavailable meter mean deny new paid work.
-  A numerical allowance is never spending authorization or a guarantee that the $50 funds it.
-- Show used,reserved,uncertain,remaining,reset dates and cost/quantity limits clearly. In-app warnings
-  once per cap/period/policy at75% and90%, including budget $37.50/$45; no automatic email/SMS alerts.
-- Runtime-adjustable, versioned server-side limits using existing restricted audit/admin infrastructure,
-  NOT browser-editable Settings billing/team fields. Proposed policy events are pinned to the fixed
-  founder ID, schema-validated, append-only and written through an authenticated private owner/operator
-  path with compare-and-swap and audit. Grant identity cannot be edited through allowance controls.
-  Read fresh policy at reservation, reserve budgets atomically, retain historical usage and evidence.
-- Runtime reader/admin controls, permanent effective-entitlement integration and all-channel reliable
-  cost reservations are NOT yet implemented by PR87. JSON is a review contract, not working config.
-  No founder grant SQL is offered as executable until that targeted integration/tests and the current
-  Stripe verification below pass. Reuse existing AI usage/dispatch/audit systems; no competing billing.
+Contract: [founder-policy.PROPOSED.json](founder-policy.PROPOSED.json), SHA-256
+`70f5c18130a082878e7846508e9bb651c507c3d41db65fdb51d140093081d697`.
 
-These revised quantities are already approved in principle; no repeat policy approval is needed.
-Production activation of a tested exact grant remains separately unauthorized. Security, consent,
-STOP/DNC, quiet hours, carrier approvals, tenant isolation and provider availability always apply.
-hello remains untouched; no contact allowance or plan-wide limits are changed.
+Implemented: exact-ID server policy reader, separate effective access from raw billing, strict
+founder-only version-checked allowance editor at `/dashboard/settings/internal-access`, in-app
+75/90% warnings and used/held/opening/remaining displays. Grant identities cannot be edited.
+Changes append protected audit events and invalidate all spending approvals. hello cannot change
+its own allowances or read personal policies; the founder can view/update only the two policy records,
+which confers no access to the other tenant's contacts, financial records or campaigns.
+No automatic Stripe trial/subscription creation for enabled internal grants. Core product access is
+permanent; actual chargeable AI generation/messages remain blocked, not free provider usage.
+
+The shared budget engine serializes reservations per owner, checks the money cap before daily
+quantity, requires verified expiring all-in prices and current historical opening allocations, and
+retains uncertain outcomes. No real rates or opening balances are assumed. No transport activation
+switch bypasses the current fail-closed paid activity boundary. Integration of real transport with
+verified rate/budget reservations remains a later implementation/activation gate; this package is
+NOT a claim that live spending enforcement has been accepted or enabled.
+
+No new tables or second billing system: four service-role-only RPCs, a narrow partial lookup index
+and an append-only trigger limited to internal policy/usage rows in existing `audit_logs`.
+Staging migration `20261210215325_internal_account_entitlements_staging` is installed.
+Hosted service-role validation PASS; all synthetic policy/rate/usage rows were rolled back (zero remain).
+Both internal accounts remain unchanged in Production, where these functions are absent.
+38 local database checks and 24 API/authorization checks pass. Synthetic authenticated identities
+are NOT represented as signed-in hosted Clerk browser acceptance. Existing Development Clerk IDs
+cannot be substituted for these exact Production identities. Hosted SQL is verified separately.
+
+### Exact proposed Production entitlement files — NOT executed
+
+1. [internal_account_entitlements.sql](proposed/internal_account_entitlements.sql), SHA-256
+   `15a4a82d7a5f22870e53e16dddba61e3dc31d60ae9649a2c20335a471daf7b16`.
+   Adds only functions/index/narrow history trigger; no grants, rates or policy rows seeded.
+2. After separate grant approval: [internal_account_grants.PRODUCTION-APPROVAL-ONLY.sql](proposed/internal_account_grants.PRODUCTION-APPROVAL-ONLY.sql), SHA-256
+   `014d2e17f03813588a7bc5faa41f25bd282fd25d0eaa6b3674f7e5eb3219fe9f`.
+   Two exact-ID policy events, daily10,000, no expiry/monthly quantity, budgets $50 each,
+   spendingApproved=false. Transaction aborts on existing/nonzero policy version. hello budget is proposed.
+
+Disabled infrastructure order: existing two HH SQL files below, then internal_account_entitlements.sql,
+then reconciled code with `INTERNAL_ACCOUNT_ACCESS_ENABLED=false` and
+`INTERNAL_ACCOUNT_SYNTHETIC_ENABLED=false`. Do NOT execute the grants file for an infrastructure-only
+release. After separate identity/current Stripe/recovery/CI/repository approval, exact grants can precede
+`INTERNAL_ACCOUNT_ACCESS_ENABLED=true`; this enables permanent product access ONLY. All existing managed,
+service and toll-free flags remain false, and all chargeable internal provider execution stays blocked.
+No ALLOW_LIVE_OUTBOUND change, no new credential/rate installation, no provider calls or billing changes.
+
+Rollback: disable the new access/synthetic flags and use the last approved main-compatible code;
+retain additive schema and immutable history. For grant revocation append a version-checked disabled
+policy after reading its current version; never delete/reset usage or grant rows. Do not roll back
+consent security, resume campaigns, remove suppressions or change existing sender resources.
 
 ## Simplest current Stripe verification — exact Work request
 
@@ -131,7 +155,8 @@ Future binding requires exact verified account/number/business,kind=toll_free,pu
 HH above,BN/QE null,messaging_enabled=false. No placeholder binding is executable here.
 
 Pending IMPLEMENTATION: verified public enrollment,real recurring opt-in confirmation transport,
-permanent founder effective access and reliable all-channel spending cap. Synthetic results cannot
+and reliable real-provider integration with the all-channel spending cap. Permanent internal product
+access and synthetic reservation enforcement are staging implemented as detailed above. Synthetic results cannot
 satisfy live consent/confirmation evidence. These do not block a safely disabled infrastructure release.
 External Twilio clarification: supported ownership-verification/review/immediate-confirmation order
 for recurring web opt-ins; delayed JOIN is NOT assumed compliant. The separate760 review need not
@@ -170,13 +195,15 @@ and override flags remain configured but sensitive values not decrypted. Core ow
 for hello unchanged. This is records/configuration verification, not impersonation or signed-in UI
 acceptance. Preserve all original data and grants; never replace hello's plan/allowance with founder policy.
 
-## Exact remaining approvals
+## Exact remaining approvals and external gates
 
-Revised founder numbers are approved in principle, NOT Production activation or expense authorization.
-No repeat approval of those numbers requested. Remaining execution approvals are:
-A. Exact tested permanent founder/runtime-policy/budget grant AFTER current Stripe verification;
-   not executable yet. No fake Stripe status or recurring subscription required.
-B. The two exact SQL files plus reconciled disabled code/config AFTER fresh recovery/hosted/review/CI
-   gates. No approval to apply is assumed; no sender,credential,founder grant or sending included.
-C. Exact verified owner binding/provider callback/flag diff and one-message controlled acceptance
-   AFTER implementation/provider/consent/cost gates. Not currently executable; no guessed identifiers.
+A. Separate approval of hello's proposed $50/month cap and the exact two-ID Production grant file.
+   Revised daily10,000/no monthly quantity policy is already approved in principle. No repeat request.
+B. Exact three-file disabled schema release and reconciled code/config after fresh recovery,
+   hosted compatibility, final-head CI and mandatory repository reviews. Grant SQL is separate.
+C. Real provider/budget integration, verified all-in rates and opening usage/cost allocation, exact
+   verified AC/PN/business binding and callback diff, consent timing resolution, and one-message test
+   approval before paid activity. Missing provider identifiers are not fabricated.
+
+No execution approval is assumed for any Production SQL, entitlement, provider or expense changes.
+The 760 review and PR87 consent/service work remain independent and preserved. No PR86 reopen.

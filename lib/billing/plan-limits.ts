@@ -1,3 +1,4 @@
+import { hasInternalAccess, internalPaidActivityIssue } from "./internal/service";
 import { readSubscriptionStatus } from "./read-subscription";
 import { subscriptionMayUseMessaging } from "@/lib/messaging/managed-policy";
 import { effectiveContactAllowance } from "@/lib/contacts/allowance";
@@ -44,6 +45,7 @@ export async function resolveOwnerPlan(ownerId: string): Promise<PlanOption> {
 
 /** Free trial or unpaid accounts - apply hard SMS/RVM/email caps. */
 export async function isTrialUsagePeriod(ownerId: string): Promise<boolean> {
+  if(await hasInternalAccess(ownerId))return false;
   const current = await readSubscriptionStatus(ownerId);
   return !current.verified || current.status !== "active";
 }
@@ -132,6 +134,8 @@ export async function assertCanSendChannel(
 ) {
   const usage = await getPlanUsage(ownerId);
   const plan = usage.plan;
+  const internalIssue=await internalPaidActivityIssue(ownerId);
+  if(internalIssue)return {ok:false as const,usage,error:internalIssue,code:"internal_provider_disabled"};
   const current = await readSubscriptionStatus(ownerId);
   if (!subscriptionMayUseMessaging(current)) {
     return { ok: false as const, usage, error: "An active subscription or trial is required to send.", code: "subscription_inactive" };

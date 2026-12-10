@@ -1,3 +1,4 @@
+import { internalPaidActivityIssue } from "@/lib/billing/internal/service";
 import type {
   ProviderAdapter,
   SendRequest,
@@ -32,6 +33,7 @@ export const slybroadcastProvider: ProviderAdapter = {
   channels: ["voicemail"],
 
   async send(request: SendRequest): Promise<SendResult> {
+    if(request.ownerId){const issue=await internalPaidActivityIssue(request.ownerId);if(issue)return {ok:false,status:"blocked",error:issue};}
     if (request.channel !== "voicemail") {
       return {
         ok: false,

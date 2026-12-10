@@ -161,6 +161,7 @@ function sql(input) {
   }
   const tfResult=await sql(fs.readFileSync(path.join(__dirname,"owner-tollfree-fixture.sql"),"utf8"));
   assert.equal(tfResult,"PASS|f|f|f");
+  await require("./internal-concurrency.cjs")(sql);
   console.log(
     JSON.stringify({
       result: "PASS",

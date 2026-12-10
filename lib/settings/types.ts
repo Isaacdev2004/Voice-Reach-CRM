@@ -96,6 +96,7 @@ export type UserSettings = {
 };
 
 export type SettingsResponse = {
+  effectiveInternalAccess?: {enabled:boolean;classification:string;version:number}|null;
   profileSync?: boolean;
   billingVerification?: {
     verified: boolean;

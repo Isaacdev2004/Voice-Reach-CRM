@@ -1,79 +1,59 @@
 {
-  "policyVersion": "myari-founder-personal-2026-12-10-v2",
-  "status": "approved-in-principle-not-installed",
-  "ownerId": "user_3K3RSKGuUrGj35waMWovWke7S9K",
-  "verifiedPrimaryEmailAtGrant": "Kikzenyc@gmail.com",
-  "identitySource": "existing-production-clerk-server-auth",
-  "expiresAt": null,
-  "revocable": true,
+  "policyVersion": "myari-internal-2026-12-10-v3",
+  "status": "staging-implemented-production-not-authorized",
+  "accounts": [
+    {
+      "ownerId": "user_3K3RSKGuUrGj35waMWovWke7S9K",
+      "role": "personal-founder",
+      "monthlyBudgetUsd": 50,
+      "budgetStatus": "proposed-not-spending-authorization"
+    },
+    {
+      "ownerId": "user_3LbCsPoH76YvWJhXwzhHPzltnoR",
+      "role": "separate-internal-tenant",
+      "monthlyBudgetUsd": 50,
+      "budgetStatus": "proposed-requires-owner-approval"
+    }
+  ],
+  "authority": "exact-separately-verified-immutable-Clerk-ID",
   "inheritance": "none",
-  "productAccess": "all-existing-authorized-product-capabilities",
-  "displayClassification": "Founder \u2014 permanent access",
-  "stripeBillingState": "preserve-actual-provider-state",
-  "stripeSubscriptionRequiredForFounderGrant": false,
-  "ordinarySubscriberRules": "unchanged",
-  "usageHistory": "preserve",
-  "usagePeriod": "UTC-calendar-month-and-UTC-calendar-day",
-  "limits": {
-    "smsSegments": {
-      "daily": 200,
-      "monthly": 2000
-    },
-    "emailRecipients": {
-      "daily": 500,
-      "monthly": 10000
-    },
-    "voicemailDrops": {
-      "daily": 40,
-      "monthly": 200
-    },
-    "aiTier": "pro",
-    "aiMonthly": {
-      "requests": 1200,
-      "message_drafts": 700,
-      "campaign_drafts": 30,
-      "tasks": 500,
-      "calendar_events": 200,
-      "documents": 30,
-      "transcription_seconds": 10800,
-      "sapphire_seconds": 2400,
-      "workflows": 80
-    },
-    "automaticOverages": false,
-    "budgetEnforcement": "require-verified-rates-and-conservative-atomic-reservations-before-activation",
-    "aiStandardMultiplier": 2,
-    "proposedPaidProviderSpendingCapUsdMonthly": 50,
-    "spendingCapPrecedesAllNumericAllowances": true,
-    "spendingCapScope": "all-attributable-owner-provider-charges-including-carrier-fees-and-allocated-existing-fixed-fees",
-    "unknownRateOrCost": "deny-new-chargeable-activity"
+  "expiresAt": null,
+  "stripeSubscriptionRequired": false,
+  "dailyLimits": {
+    "smsSegments": 10000,
+    "emailRecipients": 10000,
+    "voicemailDrops": 10000,
+    "aiInteractions": 10000
   },
-  "providerReadiness": "unchanged-and-required",
-  "smsAuthorization": "reviewed-sender-specific-service-consent-plus-owned-context-only-for-tollfree",
-  "allProductionMutationAuthorization": false,
-  "usageVisibility": {
-    "used": true,
-    "reserved": true,
-    "uncertain": true,
-    "remaining": true,
-    "periodResets": true,
-    "spendAndNumericalCaps": true
-  },
+  "monthlyNumericalLimits": null,
+  "aiTier": "highest-existing-pro",
+  "spendingCapPrecedesNumericalLimits": true,
+  "automaticOverages": false,
+  "spendingApproved": false,
+  "realProviderActivationEnabled": false,
   "warnings": {
-    "thresholdPercentages": [
+    "thresholds": [
       75,
       90
     ],
-    "delivery": "in-app-only",
-    "deduplication": "owner-policy-period-capability-threshold",
-    "automaticOutboundNotifications": false
+    "delivery": "in-app-only"
   },
   "adjustability": {
-    "newDeploymentRequiredForAllowanceChanges": false,
-    "proposedStorage": "versioned-owner-bound-private-policy-events-in-existing-audit-infrastructure",
-    "identityGrantMutableThroughLimitsEditor": false,
-    "changesRequireAuthenticatedPinnedFounderOrExplicitlyAuthorizedOperator": true,
-    "compareAndSwapAndAuditRequired": true,
-    "runtimePolicyReaderAndAdminControlsImplemented": false
+    "newDeploymentForLimitsRequired": false,
+    "actor": "personal-founder-only",
+    "storage": "versioned-owner-bound-append-only-existing-audit_logs",
+    "compareAndSwap": true,
+    "editsInvalidateSpendingApproval": true
   },
-  "implementationStatus": "policy-contract-only-no-production-entitlement-grant"
+  "ordinarySubscriberRules": "unchanged",
+  "rawStripeRecords": "unchanged",
+  "usageHistory": "unchanged",
+  "helloContactAllowance": 30000,
+  "allProductionMutationAuthorization": false,
+  "remainingPaidTransportGates": [
+    "verified all-in rates and opening historical/fixed-cost allocation",
+    "reliable real transport integration with atomic reservations and no ambiguous retries",
+    "explicit spending/provider activation authorization",
+    "all existing carrier/consent/suppression/DNC/quiet-hours/tenant/security gates"
+  ]
 }

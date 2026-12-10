@@ -1,3 +1,4 @@
+import { internalPaidActivityIssue } from "@/lib/billing/internal/service";
 import { approvedTransportIssues } from "./assistant-message";
 import { configuredEmailFrom } from "./assistant-message";
 import type {
@@ -17,6 +18,7 @@ export const resendProvider: ProviderAdapter = {
   channels: ["email"],
 
   async send(request: SendRequest): Promise<SendResult> {
+    if(request.ownerId){const issue=await internalPaidActivityIssue(request.ownerId);if(issue)return {ok:false,status:"blocked",error:issue};}
     const approvalIssues = approvedTransportIssues(request, "resend");
     if (approvalIssues.length)
       return { ok: false, status: "blocked", error: approvalIssues.join(" ") };

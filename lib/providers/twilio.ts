@@ -1,3 +1,4 @@
+import { internalPaidActivityIssue } from "@/lib/billing/internal/service";
 import { prepareSms, finishSms } from "@/lib/messaging/isv/service";
 import { authorizeLiveOutbound } from "./send-authorization";
 import { approvedTransportIssues } from "./assistant-message";
@@ -18,6 +19,7 @@ export const twilioProvider: ProviderAdapter = {
   channels: ["sms", "voicemail"],
 
   async send(request: SendRequest): Promise<SendResult> {
+    if(request.ownerId){const issue=await internalPaidActivityIssue(request.ownerId);if(issue)return {ok:false,status:"blocked",error:issue};}
     const approvalIssues = approvedTransportIssues(request, "twilio");
     if (approvalIssues.length)
       return { ok: false, status: "blocked", error: approvalIssues.join(" ") };
