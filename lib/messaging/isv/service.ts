@@ -1,3 +1,5 @@
+import { authorizeOwnerServiceRequest } from "@/lib/messaging/owner-sms/service-authorization";
+import { OWNER_SMS_OWNER_ID } from "@/lib/messaging/owner-sms/store";
 import "server-only";
 import { createHash } from "node:crypto";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
@@ -160,6 +162,14 @@ export async function prepareSms(request: SendRequest) {
         ))
   )
     throw Error("Approved sender changed. Prepare a new authorized preview.");
+  if (request.ownerId === OWNER_SMS_OWNER_ID) {
+    const purpose = request.ownerSmsService ? "service" : "marketing";
+    if (assignment.approved_purpose !== purpose) throw Error("Sender consent purpose mismatch.");
+    if (request.ownerSmsService) {
+      const checked = await authorizeOwnerServiceRequest(request);
+      if (checked.assignment.id !== assignment.id) throw Error("Sender changed during authorization.");
+    }
+  }
   // Resolve before claiming so unavailable keys do not strand authorized operations.
   const token = await resolveCredential(
     request.ownerId,
@@ -179,13 +189,14 @@ export async function prepareSms(request: SendRequest) {
       request.body || "",
     ]),
   );
-  const claim = await db.rpc("isv_claim_sms", {
+  const claim = await db.rpc(request.ownerId === OWNER_SMS_OWNER_ID ? "isv_claim_sms_purpose" : "isv_claim_sms", {
     p_owner: request.ownerId,
     p_assignment: assignment.id,
     p_contact: request.contactId,
     p_phone: to,
     p_key: operation,
     p_hash: hash,
+    ...(request.ownerId === OWNER_SMS_OWNER_ID ? {p_purpose: request.ownerSmsService ? "service" : "marketing"} : {}),
   });
   if (claim.error || claim.data !== true)
     throw Error(

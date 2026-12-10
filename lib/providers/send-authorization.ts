@@ -1,3 +1,4 @@
+import { authorizeOwnerServiceRequest } from "@/lib/messaging/owner-sms/service-authorization";
 import { assignmentForOwner } from "@/lib/messaging/isv/service";
 import { assertCanSendChannel } from "@/lib/billing/plan-limits";
 import { ownerSmsConsentIssue } from "@/lib/messaging/owner-sms/store";
@@ -37,7 +38,8 @@ export async function authorizeLiveOutbound(
       if (issues.length) return issues;
     }
     if (request.channel === "sms") {
-      const senderConsentIssue = await ownerSmsConsentIssue(request.ownerId, request.to);
+      if (request.ownerSmsService) await authorizeOwnerServiceRequest(request);
+      const senderConsentIssue = request.ownerSmsService ? null : await ownerSmsConsentIssue(request.ownerId, request.to);
       if (senderConsentIssue) return [senderConsentIssue];
       const phone = normalizeE164(request.to);
       if (!phone) return ["The SMS destination could not be verified."];
