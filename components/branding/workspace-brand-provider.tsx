@@ -101,9 +101,9 @@ export function WorkspaceBrandProvider({ children }: { children: ReactNode }) {
   );
 }
 /** Carry the same authorized workspace variables into portals without a second theme store. */
-export function useWorkspaceBrandStyle() {
+export function useWorkspaceBrandStyle(useSelectedPalette = false) {
   const saved = useContext(Branding);
-  return saved?.enabled
+  return saved && (saved.enabled || useSelectedPalette)
     ? (workspaceTheme(saved.colors) as CSSProperties)
     : undefined;
 }
