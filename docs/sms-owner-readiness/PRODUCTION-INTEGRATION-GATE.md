@@ -1,5 +1,7 @@
 # PR #87 production integration gate — 10 December 2026
 
+Historical phase report. Its proposed purpose-wrapper checksum is superseded by OWNER-TOLLFREE-APPROVAL-PACKAGE.md; use the current consolidated package for SQL dependencies.
+
 **NO-GO for activation. This document does not declare PR #87 production-capable.**
 PR #87 remains the single implementation; PR #86 stays closed. No Production deployment,
 provider calls, credentials, flags, assignments, consent records or billing were changed.

@@ -159,11 +159,14 @@ function sql(input) {
     }
     assert(denied);
   }
+  const tfResult=await sql(fs.readFileSync(path.join(__dirname,"owner-tollfree-fixture.sql"),"utf8"));
+  assert.equal(tfResult,"PASS|f|f|f");
   console.log(
     JSON.stringify({
       result: "PASS",
       engine: "PostgreSQL multi-backend",
       assertions: [
+        "toll-free explicit-purpose claim and generic rollback denial",
         "purpose-bound claim and duplicate prevention",
         "purpose wrapper client denial",
         "migration rollback",

@@ -65,14 +65,14 @@ SECURITY INVOKER, EXECUTE restricted to postgres/service_role. This matched repo
 Before execution recheck that baseline and existing constraint names; stop on drift.
 
 1. [owner_tollfree_compatibility.sql](proposed/owner_tollfree_compatibility.sql)
-   SHA-256 `47d72372ca5b38406569ee82f1887dcab1d624f04baf2ec953c14d78080db3bf`.
+   SHA-256 `a0385d14906d7853ef6352d7541656cc89fb49352868f8b30c981fbc8e88dd05`.
    Adds fields, conditional approval/reference checks and one partial index, and replaces the
-   existing claim body only to select the correct registration reference. One existing NOT NULL
+   claim with one purpose-aware overload and a backward-compatible six-argument wrapper. Generic calls reject toll-free, preventing old-code rollback from authorizing it. One existing NOT NULL
    and approval CHECK are replaced by stricter mutually exclusive A2P/toll-free checks. Existing
    rows retain A2P defaults. No existing consent status, usage, records or grants are changed.
 2. [owner_sms_purpose_claim.sql](proposed/owner_sms_purpose_claim.sql)
-   SHA-256 `77747a64517f32075ae17e3a6669d4d62b358fb5a375f3d9588f612ed93177b7`.
-   Restricted SECURITY INVOKER wrapper binds purpose under a row lock and delegates existing claim.
+   SHA-256 `9844f39f4780b2f54a175b05a50c2709f6f5c20e2ca76733c5594d89aef8aab2`.
+   Restricted SECURITY INVOKER wrapper binds purpose under a row lock and delegates to the purpose-aware claim.
    If already installed from an approved deployment, compare exact definition; never blindly rerun.
 3. Deploy only the reconciled, CI-passing PR87 head after required repository reviews and approval.
    New code selects the new fields: SQL must precede code. No automatic schema push.
@@ -116,7 +116,7 @@ future execution. Older December 9 backup evidence is not a claim of current rec
 - Existing owner, ISV and disabled-path suites passed; full local suite and final CI recorded
   separately when complete. Typecheck passed; lint zero errors, seven pre-existing warnings.
 - Actual hosted staging rollback rehearsal of BOTH exact SQL files: HH service claim succeeded
-  without BN/QE/MG; marketing/foreign owner/duplicate denied; STOP denied dispatch; START did not
+  without BN/QE/MG; generic/unclassified, marketing/foreign owner/duplicate denied; STOP denied dispatch; START did not
   restore permission; null/null consent reference rejected; service-role consent UPDATE/DELETE
   and anon function execution denied. All 11 SMS tables retain RLS.
 - Post-rollback: new schema absent, test contacts/assignments absent. No persistent migration or
@@ -142,9 +142,9 @@ implicitly resume them. Uncertain submissions require provider reconciliation, n
 
 ## G. Rollback
 
-Disable ONLY owner toll-free/service recovery; retain every consent, suppression, callback,
+Disable ONLY owner toll-free/service recovery flags AND set its exact assignment messaging_enabled=false; retain every consent, suppression, callback,
 audit and dispatch record. Revert code to an approved safe head, leaving additive schema in place.
-Do not drop columns/indexes or restore old claim code once HH consent exists. Do not revert SMS
+The generic-claim DB rejection remains effective even with older application code. Do not drop columns/indexes/overloads or restore old claim code once HH consent exists. Do not revert SMS
 permission hardening. Keep 760 resources, global outbound/email/voicemail, billing, hello and all
 contact overrides unchanged. Any future provider callback edits require approved prior-value
 rollback recorded BEFORE changes; no such edits occurred here.
