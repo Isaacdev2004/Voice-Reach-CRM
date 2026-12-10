@@ -5,6 +5,7 @@ import { CampaignBuilderPage } from "../../components/pages/stitch/CampaignBuild
 import { NewsletterWorkspace } from "../../components/newsletters/newsletter-workspace";
 import { DashboardBusinessStudio } from "../../components/crm/dashboard-business-studio";
 import { CampaignDetailPage } from "../../components/campaigns/campaign-detail-page";
+import { BRAND_PALETTES } from "../../lib/branding/workspace-theme";
 import { WorkspaceBrandProvider } from "../../components/branding/workspace-brand-provider";
 const w = window;
 w.__owner = "synthetic-A";
@@ -49,14 +50,25 @@ w.fetch = async (input, options = {}) => {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     return new Response(null, { status: 200 });
   }
-  if (url.pathname === "/api/settings/workspace-branding") return reply({success:true,ownerId:w.__owner,enabled:true,colors: new URLSearchParams(location.search).get("palette") === "parisian" ? {primaryColor:"#905568",secondaryColor:"#F3E5E7",accentColor:"#492332"} : {primaryColor:"#976B48",secondaryColor:"#F1E3CE",accentColor:"#39312B"},businessName:"SYNTHETIC Avery Realty",logoUrl:""});
+  if (url.pathname === "/api/settings/workspace-branding") {
+    const { searchParams } = new URL(location.href);
+    const palette = BRAND_PALETTES.find(item => item.id === searchParams.get("palette")) ?? BRAND_PALETTES[0];
+    return reply({
+      success: true,
+      ownerId: w.__owner,
+      enabled: searchParams.get("workspaceBrand") !== "off",
+      colors: palette,
+      businessName: "SYNTHETIC Avery Realty",
+      logoUrl: "",
+    });
+  }
   if (url.pathname === "/api/campaigns/library") return reply({success:true,campaigns:Object.entries(store()).filter(([key])=>key.startsWith(w.__owner+":")).map(([key,item])=>({id:key.split(":").at(-1),name:item.snapshot.name,description:item.snapshot.description,editorKind:"newsletter",status:"draft",channels:["email"],enrollmentCount:0,stepCount:1,created_at:new Date().toISOString()}))});
   if (url.pathname === "/api/providers/status") return success({liveOutboundAllowed:false,configured:{sms:false,email:false,voicemail:false}});
   if (url.pathname === "/api/engagement") return success({events:[],score:null});
   if (url.pathname.endsWith("/launch-review")) return success({token:"a".repeat(64),ready:false,issues:["SMS setup or carrier approval is pending.","Voicemail recording required."],channels:["email","sms","voicemail"],audienceCount:2,eligibleCount:1,attentionCount:1,stepCount:3,durationDays:7,firstScheduledAt:null,timezone:"America/New_York",quietHoursStart:"20:00",quietHoursEnd:"08:00"});
   if (/^\/api\/campaigns\/[0-9a-f-]{36}$/.test(url.pathname)) {
     const scenario=new URLSearchParams(location.search).get("scenario") || "draft";
-    return success({campaign:{id,name:"SYNTHETIC Relationship Journey",status:scenario==="draft"?"draft":"sending",provider:scenario==="draft"?"mock":"resend",live_launched:scenario==="active",script_id:"synthetic",created_at:new Date().toISOString(),updated_at:new Date().toISOString()},steps:[{id:"email",step_order:1,type:"email",title:"A thoughtful introduction",description:"Hello {{first_name}}, thank you for connecting.",delay_minutes:0,day_label:"Day 1",time_label:"9:00 AM",status:"draft"},{id:"sms",step_order:2,type:"sms",title:"A helpful follow-up",description:"SYNTHETIC ONLY",delay_minutes:2880,day_label:"Day 3",time_label:"10:00 AM",status:"draft"},{id:"voice",step_order:3,type:"voicemail",title:"A personal check-in",description:"SYNTHETIC ONLY",delay_minutes:8640,day_label:"Day 7",time_label:"11:00 AM",status:"draft"}],recipients:[],runs:[],blockedReport:[],counts:{total:0,eligible:0,blocked:0,sent:null,failed:0,notSent:0},runCounts:{total:0,scheduled:0,sent:0,failed:0,blocked:0,skipped:0},deliveryMetrics:null});
+    return success({campaign:{id,name:new URLSearchParams(location.search).get("collection") || "SYNTHETIC Relationship Journey",status:scenario==="draft"?"draft":"sending",provider:scenario==="draft"?"mock":"resend",live_launched:scenario==="active",script_id:"synthetic",created_at:new Date().toISOString(),updated_at:new Date().toISOString()},steps:[{id:"email",step_order:1,type:"email",title:"A thoughtful introduction",description:"Hello {{first_name}}, thank you for connecting.",delay_minutes:0,day_label:"Day 1",time_label:"9:00 AM",status:"draft"},{id:"sms",step_order:2,type:"sms",title:"A helpful follow-up",description:"SYNTHETIC ONLY",delay_minutes:2880,day_label:"Day 3",time_label:"10:00 AM",status:"draft"},{id:"voice",step_order:3,type:"voicemail",title:"A personal check-in",description:"SYNTHETIC ONLY",delay_minutes:8640,day_label:"Day 7",time_label:"11:00 AM",status:"draft"}],recipients:[],runs:[],blockedReport:[],counts:{total:0,eligible:0,blocked:0,sent:null,failed:0,notSent:0},runCounts:{total:0,scheduled:0,sent:0,failed:0,blocked:0,skipped:0},deliveryMetrics:null});
   }
   if (url.pathname === "/api/voice-assets") return reply({ voiceAssets: [] });
   if (url.pathname === "/api/contacts/recipients")
@@ -165,4 +177,4 @@ w.fetch = async (input, options = {}) => {
   return failure("Unexpected synthetic endpoint " + url.pathname);
 };
 const page = location.pathname === "/dashboard" ? <DashboardBusinessStudio /> : location.pathname.startsWith("/dashboard/newsletters") ? <NewsletterWorkspace /> : location.pathname.startsWith("/dashboard/campaigns/") ? <CampaignDetailPage campaignId={id} /> : <CampaignBuilderPage />;
-createRoot(document.getElementById("root")).render(<WorkspaceBrandProvider><main className="p-6"><p style={{fontSize:12}}>ISOLATED SYNTHETIC BROWSER TEST — NOT AUTHENTICATED HOSTED ACCEPTANCE</p>{page}</main></WorkspaceBrandProvider>);
+createRoot(document.getElementById("root")).render(<WorkspaceBrandProvider><main style={{ padding: "clamp(4px, 1.65vw, 24px)" }}><p style={{fontSize:12}}>ISOLATED SYNTHETIC BROWSER TEST — NOT AUTHENTICATED HOSTED ACCEPTANCE</p>{page}</main></WorkspaceBrandProvider>);

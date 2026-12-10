@@ -1,12 +1,15 @@
 "use client";
 
+import { useWorkspaceBrandStyle } from "@/components/branding/workspace-brand-provider";
 import { AddCampaignPeopleModal } from "@/components/campaigns/add-campaign-people-modal";
+import { campaignCollection } from "./campaign-collections";
+import { PersonalizedPreviewModal } from "./personalized-preview-modal";
 import { GuidedLaunch } from "./guided-launch";
 import Image from "next/image";
 import "./campaign-studio.css";
 import { LuxuryCard } from "@/components/crm/luxury-card";
 import { EngagementTimeline } from "@/components/engagement/engagement-timeline";
-import { Icon } from "@/components/ui/icon";
+import { Icon as SharedIcon } from "@/components/ui/icon";
 import { safeFetch } from "@/lib/api-response";
 import { cn } from "@/lib/cn";
 import {
@@ -14,11 +17,13 @@ import {
   contactMatchesCategory,
 } from "@/lib/contacts/categories";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Campaign = {
   id: string;
   name: string;
+  description?: string | null;
+  category?: string | null;
   status: "draft" | "queued" | "sending" | "sent" | "partial" | "failed";
   provider: string;
   script_id: string;
@@ -43,6 +48,7 @@ type Step = {
     | "voicemail"
     | "sms"
     | "email"
+    | "retargeting"
     | "avatar_video"
     | "task"
     | "callback"
@@ -54,7 +60,7 @@ type Step = {
   time_label: string | null;
   status: string;
   voice_asset_id?: string | null;
-  conditions?: { voiceAssetId?: string } | null;
+  conditions?: { voiceAssetId?: string; attachments?: { id: string; fileName: string }[] } | null;
 };
 
 type BlockedRecipient = {
@@ -116,6 +122,7 @@ type ApiData = {
   recipients: Recipient[];
   runs: StepRun[];
   blockedReport: BlockedRecipient[];
+  engagement?: { event_type: string; channel: string | null }[];
   deliveryMetrics?: {
     messages: number;
     queued?: number;
@@ -123,6 +130,8 @@ type ApiData = {
     accepted?: number;
     sent?: number;
     replied?: number;
+    opened?: number;
+    clicked?: number;
     delivered: number;
     failed: number;
     deliveryRate: number | null;
@@ -156,6 +165,10 @@ type ApiData = {
   };
 };
 
+function Icon(props: React.ComponentProps<typeof SharedIcon>) {
+  return <span aria-hidden="true" className="campaign-icon"><SharedIcon {...props} /></span>;
+}
+
 type Toast = { message: string; tone: "success" | "error" };
 
 const STEP_ICONS: Record<Step["type"], string> = {
@@ -163,6 +176,7 @@ const STEP_ICONS: Record<Step["type"], string> = {
   sms: "sms",
   email: "mail",
   avatar_video: "smart_display",
+  retargeting: "ads_click",
   task: "task_alt",
   callback: "phone_callback",
   wait: "schedule",
@@ -178,12 +192,15 @@ const STATUS_STYLES: Record<Campaign["status"], string> = {
 };
 
 export function CampaignDetailPage({ campaignId }: { campaignId: string }) {
+  const brandStyle = useWorkspaceBrandStyle(true);
   const [data, setData] = useState<ApiData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [launchSaving, setLaunchSaving] = useState(false);
   const [tab, setTab] = useState<"Sequence"|"Audience"|"Performance"|"Settings">("Sequence");
+  const journeyDialog = useRef<HTMLDialogElement>(null);
+  const [personalizedOpen, setPersonalizedOpen] = useState(false);
   const [launchOpen, setLaunchOpen] = useState(false);
   const [liveOutboundAllowed, setLiveOutboundAllowed] = useState(false);
   const [addPeopleOpen, setAddPeopleOpen] = useState(false);
@@ -410,21 +427,112 @@ export function CampaignDetailPage({ campaignId }: { campaignId: string }) {
 
   const active = campaign.provider !== "mock" && !!campaign.live_launched;
   const paused = campaign.provider !== "mock" && !campaign.live_launched && campaign.status !== "draft";
-  const duration = Math.max(1, ...steps.map(s => Math.floor(s.delay_minutes / 1440) + 1));
-  return <div className="campaign-studio">
+  const duration = Math.max(1, ...steps.map(step => Math.floor(step.delay_minutes / 1440) + 1));
+  const collection = campaignCollection(campaign.category, campaign.name);
+  const statusLabel = active ? "Active" : paused ? "Paused" : campaign.status === "draft" ? "Draft" : "Not launched";
+  const editorHref = `/dashboard/campaigns?edit=${campaignId}#campaign-builder`;
+  const delivered = campaign.provider !== "mock" ? data.deliveryMetrics?.delivered ?? "—" : "—";
+  const hasDeliveryEvidence = campaign.provider !== "mock" && Boolean(data.deliveryMetrics?.messages);
+  const deliveryFacts = [
+    { label: "Provider queued", value: data.deliveryMetrics?.queued },
+    { label: "Submitted", value: data.deliveryMetrics?.submitted },
+    { label: "Provider accepted", value: data.deliveryMetrics?.accepted },
+    { label: "Provider-confirmed sent", value: data.deliveryMetrics?.sent },
+    { label: "Delivered", value: data.deliveryMetrics?.delivered },
+    { label: "Failed", value: data.deliveryMetrics?.failed },
+    { label: "Replied", value: data.deliveryMetrics?.replied },
+    { label: "Opened", value: data.deliveryMetrics?.opened },
+    { label: "Clicked", value: data.deliveryMetrics?.clicked },
+  ];
+  const recentOptOuts = data.engagement?.filter(event => event.event_type === "opt_out") ?? [];
+  const missingCopy = steps.some(step => ["email", "sms", "voicemail", "avatar_video"].includes(step.type) && !step.description?.trim());
+  const readiness = [
+    { label: "Campaign sequence", detail: steps.length ? `${steps.length} ${steps.length === 1 ? "step" : "steps"}` : "Add a step", ready: steps.length > 0 },
+    { label: "Messaging content", detail: !steps.length || missingCopy ? "Review message content" : "Review personalization and recordings", ready: false },
+    { label: "Audience", detail: !counts.total ? "Add contacts" : counts.eligible === counts.total ? `${counts.eligible} eligible` : `${counts.eligible} eligible · Review restrictions`, ready: counts.total > 0 && counts.eligible === counts.total },
+    { label: "Delivery readiness", detail: liveOutboundAllowed ? "Review channels and schedule" : "Live messaging is currently unavailable", ready: false },
+  ];
+  const timing = (step: Step) => step.day_label ?? `Day ${Math.floor(step.delay_minutes / 1440) + 1}`;
+  const channelLabel = (step: Step) => step.type === "sms" ? "SMS" : step.type.replace("_", " ");
+  const tabIcons = { Sequence: "route", Audience: "group", Performance: "insights", Settings: "tune" };
+  return <div className="campaign-studio" style={brandStyle}>
     {toast && <p className="campaign-studio-toast" role="status">{toast.message}</p>}
-    <Link href="/dashboard/campaigns">Back to campaigns</Link>
-    <header className="campaign-studio-hero"><Image src="/brand/heroes/campaign-library-interior.png" alt="" fill sizes="1200px" /><div><p>THE CAMPAIGN STUDIO · {active ? "Active" : paused ? "Paused" : campaign.status === "draft" ? "Draft" : "Not launched"}</p><h1>{campaign.name}</h1><p>{duration} {duration === 1 ? "day" : "days"} · {steps.length} {steps.length === 1 ? "step" : "steps"}</p></div></header>
+    <Link className="campaign-back" href="/dashboard/campaigns"><Icon name="arrow_back" /> All campaigns</Link>
+    <header className="campaign-studio-hero">
+      <div className="campaign-hero-art"><Image src={collection.hero} alt="" fill style={{ objectPosition: collection.focus }} sizes="(max-width: 650px) 75vw, 62vw" /></div>
+      <div className="campaign-hero-copy">
+        <p className="campaign-eyebrow">The Campaign Studio</p>
+        <h1>{campaign.name}</h1>
+        <p className="campaign-description">{campaign.description?.trim() || collection.description}</p>
+        <div className="campaign-meta"><span>{statusLabel}</span><span>{collection.label}</span></div>
+      </div>
+    </header>
+    <div className="campaign-layout">
+    <div className="campaign-main">
     <nav className="campaign-studio-actions" aria-label="Campaign actions">
-      {!active && <Link href={`/dashboard/campaigns?edit=${campaignId}#campaign-builder`}>Edit Campaign</Link>}
-      <button onClick={() => setAddPeopleOpen(true)}>Add Contacts</button>
-      {active ? <><button disabled={launchSaving} onClick={() => void pauseCampaign()}>Pause Campaign</button><button className="campaign-studio-primary" onClick={() => setTab("Performance")}>View Performance</button><details><summary>Manage campaign</summary><Link href={`/dashboard/campaigns?edit=${campaignId}#campaign-builder`}>Review campaign in editor</Link><p>Save a draft revision before changing an active sequence.</p></details></> : <button className="campaign-studio-primary" onClick={() => setLaunchOpen(true)}>{paused ? "Resume Campaign" : "Launch Campaign"}</button>}
+      {!active && <Link href={editorHref}><Icon name="edit" /> Edit Campaign</Link>}
+      {active && <button disabled={launchSaving} onClick={() => void pauseCampaign()}><Icon name="pause" /> Pause Campaign</button>}
+      <button onClick={() => setAddPeopleOpen(true)}><Icon name="person_add" /> Add Contacts</button>
+      {active
+        ? <button className="campaign-studio-primary" onClick={() => setTab("Performance")}><Icon name="insights" /> View Performance</button>
+        : <button className="campaign-studio-primary" onClick={() => setLaunchOpen(true)}><Icon name="arrow_forward" /> {paused ? "Resume Campaign" : "Launch Campaign"}</button>}
     </nav>
-    <section className="campaign-studio-readiness" aria-label="Campaign readiness"><strong>{!counts.total ? "Add contacts to get started." : !counts.eligible ? "Review contacts requiring attention." : !liveOutboundAllowed ? "Messaging is not available yet." : "Review setup before launch."}</strong><button onClick={() => setLaunchOpen(true)}>Review Setup</button></section>
-    <dl className="campaign-studio-metrics">{[{label:"Enrolled contacts",value:counts.total},{label:"Contacts ready",value:counts.eligible},{label:"Delivered messages",value:campaign.provider !== "mock" ? data.deliveryMetrics?.delivered ?? "Unavailable" : "Not live"},{label:"Reply rate",value:"Unavailable"}].map(m => <div key={m.label}><dt>{m.label}</dt><dd>{m.value}</dd></div>)}</dl>
-    <div role="tablist" aria-label="Campaign workspace" className="campaign-studio-tabs">{(["Sequence","Audience","Performance","Settings"] as const).map(t => <button key={t} id={`campaign-tab-${t}`} role="tab" aria-selected={tab===t} aria-controls={`campaign-panel-${t}`} tabIndex={tab === t ? 0 : -1} onKeyDown={e => { const tabs = ["Sequence","Audience","Performance","Settings"] as const; const i = tabs.indexOf(t); const next = e.key === "ArrowRight" ? tabs[(i+1)%4] : e.key === "ArrowLeft" ? tabs[(i+3)%4] : e.key === "Home" ? tabs[0] : e.key === "End" ? tabs[3] : null; if(next){e.preventDefault();setTab(next);requestAnimationFrame(() => document.getElementById(`campaign-tab-${next}`)?.focus());} }} onClick={() => setTab(t)}>{t}</button>)}</div>
+    <dl className="campaign-studio-metrics">
+      {[
+        { label: "Sequence Steps", value: steps.length, icon: "route" },
+        { label: "Contacts Enrolled", value: counts.total, icon: "group" },
+        { label: "Messages Delivered", value: delivered, icon: "mark_email_read" },
+        { label: "Response Rate", value: "—", icon: "forum" },
+      ].map(metric => (
+        <div key={metric.label}>
+          <Icon name={metric.icon} />
+          <div><dt>{metric.label}</dt><dd>{metric.value}</dd></div>
+        </div>
+      ))}
+    </dl>
+    <div role="tablist" aria-label="Campaign workspace" className="campaign-studio-tabs">{(["Sequence","Audience","Performance","Settings"] as const).map(t => <button key={t} id={`campaign-tab-${t}`} role="tab" aria-selected={tab===t} aria-controls={`campaign-panel-${t}`} tabIndex={tab === t ? 0 : -1} onKeyDown={e => { const tabs = ["Sequence","Audience","Performance","Settings"] as const; const i = tabs.indexOf(t); const next = e.key === "ArrowRight" ? tabs[(i+1)%4] : e.key === "ArrowLeft" ? tabs[(i+3)%4] : e.key === "Home" ? tabs[0] : e.key === "End" ? tabs[3] : null; if(next){e.preventDefault();setTab(next);requestAnimationFrame(() => document.getElementById(`campaign-tab-${next}`)?.focus());} }} onClick={() => setTab(t)}><Icon name={tabIcons[t]} /><span>{t}</span></button>)}</div>
     <section role="tabpanel" id={`campaign-panel-${tab}`} aria-labelledby={`campaign-tab-${tab}`}>
-    {tab === "Sequence" && <section><h2>Your relationship journey</h2>{!steps.length ? <p>Add your first step in Edit Campaign.</p> : <ol className="campaign-journey">{steps.map(step => <li key={step.id}><details><summary><span className="campaign-channel" data-channel={step.type}><Icon name={STEP_ICONS[step.type] ?? "circle"} /></span><span><strong>{step.title}</strong><small>{step.day_label ?? `Day ${Math.floor(step.delay_minutes/1440)+1}`} · {step.time_label || "Saved enrollment schedule"} · {step.type.replace("_"," ")}</small></span><span>{step.status}</span></summary><div><p className="campaign-step-copy">{step.description || "No message content for this step."}</p>{step.type === "voicemail" && <p>{step.voice_asset_id || step.conditions?.voiceAssetId || campaign.voice_asset_id ? "Recording linked; approval is checked before launch." : "Voicemail recording required."}</p>}<Link href={`/dashboard/campaigns?edit=${campaignId}#campaign-builder`}>Review in Campaign Builder</Link></div></details></li>)}</ol>}</section>}
+    {tab === "Sequence" && (
+      <section className="campaign-sequence">
+        <div className="campaign-section-heading">
+          <div>
+            <h2>The relationship journey</h2>
+            <p>{steps.length ? `${steps.length} ${steps.length === 1 ? "touchpoint" : "touchpoints"} · ${duration === 1 ? "Same day" : `Through day ${duration}`}` : "Add your first step in Edit Campaign."}</p>
+          </div>
+          {!!steps.length && <button className="campaign-button campaign-preview-button" onClick={() => journeyDialog.current?.showModal()}><Icon name="visibility" /> Preview Journey</button>}
+        </div>
+        {!!steps.length && (
+          <ol className="campaign-journey">
+            {steps.map(step => (
+              <li key={step.id}>
+                <details open={step.id === steps[0]?.id || undefined}>
+                  <summary>
+                    <span className="campaign-timing">
+                      {/^Day \d+$/i.test(timing(step)) ? <><small>Day</small><strong>{timing(step).slice(4).padStart(2, "0")}</strong></> : timing(step)}
+                    </span>
+                    <span className="campaign-channel" data-channel={step.type}><Icon name={STEP_ICONS[step.type] ?? "circle"} /></span>
+                    <span className="campaign-step-title"><strong>{step.title}</strong><small>{channelLabel(step)}{step.time_label ? ` · ${step.time_label}` : ""}</small></span>
+                    <Icon name="expand_more" className="campaign-chevron" />
+                  </summary>
+                  <div className="campaign-step-preview">
+                    <p className="campaign-step-copy">{step.description || "No message content for this step."}</p>
+                    {step.type === "voicemail" && <p>{step.voice_asset_id || step.conditions?.voiceAssetId || campaign.voice_asset_id ? "Recording linked. Approval is checked before launch." : "Voicemail recording required."}</p>}
+                    {Array.isArray(step.conditions?.attachments) && step.conditions.attachments.length > 0 && (
+                      <ul aria-label="Attachments">
+                        {step.conditions.attachments.map((attachment, index) => (
+                          <li key={attachment.id || index}><Icon name="attach_file" /> {attachment.fileName}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <Link href={editorHref}>Review in Campaign Builder</Link>
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    )}
     {tab === "Audience" && <>
       <LuxuryCard padding="lg">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -701,7 +809,22 @@ export function CampaignDetailPage({ campaignId }: { campaignId: string }) {
 
 
     </>}
-    {tab === "Performance" && <><section className="campaign-studio-metrics"><div><h2>Delivery evidence</h2><p>{deliveryRate == null || campaign.provider === "mock" ? "Verified delivery rate unavailable." : `${deliveryRate}% delivered`}</p><dl className="campaign-launch-facts">{["queued","submitted","accepted","sent","delivered","failed","replied"].map(key => <div key={key}><dt>{key === "accepted" ? "Provider accepted" : key === "sent" ? "Provider-confirmed sent" : key === "queued" ? "Provider queued" : key.charAt(0).toUpperCase()+key.slice(1)}</dt><dd>{campaign.provider === "mock" ? "Not live" : data.deliveryMetrics?.[key as keyof NonNullable<ApiData["deliveryMetrics"]>] ?? "Unavailable"}</dd></div>)}</dl><p>Scheduled activity is not delivery. Provider submission, sent and delivered are separate events. Simulation is not live delivery.</p></div></section>
+    {tab === "Performance" && <>
+      <section className="campaign-performance">
+        <h2>Delivery and engagement</h2>
+        {hasDeliveryEvidence ? (
+          <>
+            {deliveryRate != null && <p>{Number(deliveryRate.toFixed(1))}% delivered</p>}
+            <dl className="campaign-delivery-facts">
+              {deliveryFacts.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value ?? "—"}</dd></div>)}
+            </dl>
+            <p>Delivery is counted when the provider confirms it.</p>
+          </>
+        ) : <p>Verified delivery and replies will appear here as your campaign runs.</p>}
+        {campaign.provider !== "mock" && recentOptOuts.length > 0 && (
+          <p>{recentOptOuts.length} {recentOptOuts.length === 1 ? "opt-out" : "opt-outs"} in recent campaign activity. See the timeline for channels and dates.</p>
+        )}
+      </section>
         <LuxuryCard padding="lg">
           <h2 className="mb-4 font-serif text-[20px] font-semibold text-ink">
             Campaign activity
@@ -773,8 +896,62 @@ export function CampaignDetailPage({ campaignId }: { campaignId: string }) {
 
 
     </>}
-    {tab === "Settings" && <section><h2>Schedule &amp; safeguards</h2><p>The saved sequence uses your workspace time zone and quiet hours. Replies and opt-outs stop eligible future outreach; messages already submitted cannot be recalled.</p><p>Required consent, recordings, merge fields, channel setup and usage allowances are verified during launch review and again before delivery.</p><button onClick={() => setLaunchOpen(true)}>Review channel readiness and schedule</button><Link href="/dashboard/settings">Review workspace preferences</Link><p>Unavailable channels are never silently removed. Save and approve an edited sequence if you want a different channel mix.</p></section>}
+    {tab === "Settings" && <section className="campaign-settings"><h2>Schedule &amp; safeguards</h2><p>The saved sequence uses your workspace time zone and quiet hours. Replies and opt-outs stop eligible future outreach; messages already submitted cannot be recalled.</p><p>Required consent, recordings, merge fields, channel setup and usage allowances are verified during launch review and again before delivery.</p><button onClick={() => setLaunchOpen(true)}>Review channel readiness and schedule</button><Link href="/dashboard/settings">Review workspace preferences</Link>{active && <p><Link href={editorHref}>Review campaign in editor</Link> · Save a draft revision before changing an active sequence.</p>}<p>Unavailable channels are never silently removed. Save and approve an edited sequence if you want a different channel mix.</p></section>}
     </section>
+    </div>
+    <aside className="campaign-support" aria-label="Campaign context">
+      <section className="campaign-status">
+        <div className="campaign-status-heading"><h2>Campaign Status</h2><span>{statusLabel}</span></div>
+        <ul>
+          {readiness.map(row => (
+            <li key={row.label}>
+              <Icon name={row.ready ? "check_circle" : "radio_button_unchecked"} />
+              <div><strong>{row.label}</strong><small>{row.detail}</small></div>
+            </li>
+          ))}
+        </ul>
+        <button className="campaign-button" onClick={() => setLaunchOpen(true)}>Review setup <Icon name="arrow_forward" /></button>
+      </section>
+      <figure className="campaign-editorial">
+        <div><Image src={collection.editorial} alt="" fill sizes="(max-width: 900px) 100vw, 320px" /></div>
+        <figcaption>{collection.statement}</figcaption>
+      </figure>
+    </aside>
+    </div>
+    <dialog className="campaign-preview-dialog" ref={journeyDialog} aria-labelledby="campaign-preview-title">
+      <div className="campaign-section-heading">
+        <h2 id="campaign-preview-title">Preview Journey</h2>
+        <form method="dialog"><button className="campaign-button" aria-label="Close journey preview"><Icon name="close" /></button></form>
+      </div>
+      <p>{steps.length} steps · {duration === 1 ? "Same day" : `Through day ${duration}`}</p>
+      <p>{readiness[3].detail}. Personalization fields appear as saved.</p>
+      <button className="campaign-button" onClick={() => { journeyDialog.current?.close(); setPersonalizedOpen(true); }}>Preview for a contact</button>
+      <ol>
+        {steps.map(step => (
+          <li key={step.id}>
+            <strong>{timing(step)} · {channelLabel(step)}{step.time_label ? ` · ${step.time_label}` : ""}</strong>
+            <h3>{step.title}</h3>
+            <p className="campaign-step-copy">{step.description || "No message content for this step."}</p>
+          </li>
+        ))}
+      </ol>
+    </dialog>
+    {personalizedOpen && <PersonalizedPreviewModal
+      open
+      onClose={() => setPersonalizedOpen(false)}
+      useSelectedBrandKit
+      steps={steps.map(step => ({
+        id: step.id,
+        order: step.step_order,
+        type: step.type,
+        title: step.title,
+        description: step.description ?? "",
+        dayLabel: timing(step),
+        timeLabel: step.time_label ?? "",
+        delayMinutes: step.delay_minutes,
+        status: "draft",
+      }))}
+    />}
       <AddCampaignPeopleModal
         active={active}
         open={addPeopleOpen}
@@ -788,7 +965,7 @@ export function CampaignDetailPage({ campaignId }: { campaignId: string }) {
         }}
       />
 
-    <GuidedLaunch open={launchOpen} onClose={() => setLaunchOpen(false)} onAddContacts={() => setAddPeopleOpen(true)} onLaunched={() => {setLaunchOpen(false);setTab("Performance");showToast("Campaign launch confirmed. Future activity follows your saved schedule.");void refresh();}} campaignId={campaignId} name={campaign.name} count={counts.total}/>
+    <GuidedLaunch open={launchOpen} onClose={() => setLaunchOpen(false)} onAddContacts={() => setAddPeopleOpen(true)} onLaunched={() => {setLaunchOpen(false);setTab("Performance");showToast("Campaign launch confirmed. Future activity follows your saved schedule.");void refresh();}} campaignId={campaignId} name={campaign.name} count={counts.total} reviewOnly={active} sequence={steps.map(step => ({ id: step.id, timing: timing(step), title: step.title, channel: step.type.replace("_", " ") }))} />
   </div>;
 
 }
