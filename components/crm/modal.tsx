@@ -20,6 +20,7 @@ type ModalProps = {
   size?: ModalSize;
   className?: string;
   nonModal?: boolean;
+  useSelectedBrandKit?: boolean;
 };
 
 /** Explicit pixel max-widths - avoids flex min-content collapse with w-full + max-w-* */
@@ -41,8 +42,9 @@ export function Modal({
   size = "md",
   className,
   nonModal = false,
+  useSelectedBrandKit = false,
 }: ModalProps) {
-  const brandStyle = useWorkspaceBrandStyle();
+  const brandStyle = useWorkspaceBrandStyle(useSelectedBrandKit);
   const [mounted, setMounted] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -221,6 +223,7 @@ export function ModalField({
   children: ReactNode;
   className?: string;
   nonModal?: boolean;
+  useSelectedBrandKit?: boolean;
 }) {
   return (
     <div className={cn("block min-w-0", className)}>
