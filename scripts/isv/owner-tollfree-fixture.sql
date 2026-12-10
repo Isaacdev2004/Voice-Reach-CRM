@@ -1,6 +1,6 @@
 -- Synthetic owner toll-free regression. Run ONLY via guarded loopback postgres-concurrency.cjs.
 begin;
-insert into public.contacts(id,owner_id,first_name,phone) values('88000000-0000-4000-8000-000000000003','user_3K3RSKGuUrGj35waMWovWke7S9K','SYNTHETIC TF REHEARSAL ONLY','+14075550193');
+insert into public.contacts(id,owner_id,phone) values('88000000-0000-4000-8000-000000000003','user_3K3RSKGuUrGj35waMWovWke7S9K','+14075550193');
 insert into public.isv_sending_businesses(id,owner_id,legal_name,website,responsible_party,verified_at) values('88000000-0000-4000-8000-000000000001','user_3K3RSKGuUrGj35waMWovWke7S9K','SYNTHETIC TF REHEARSAL ONLY','https://example.test','agent',now());
 insert into public.isv_provider_credentials(owner_id,account_sid,envelope) values('user_3K3RSKGuUrGj35waMWovWke7S9K','AC88888888888888888888888888888888','{"version":1,"keyId":"synthetic","iv":"synthetic","tag":"synthetic","ciphertext":"not-a-credential"}');
 insert into public.isv_sms_assignments(id,owner_id,business_id,account_sid,phone_sid,from_number,approved_purpose,registration_kind,tollfree_verification_sid,registration_status,number_associated,verified_at,provider_evidence_reference,messaging_enabled,verification_source)
