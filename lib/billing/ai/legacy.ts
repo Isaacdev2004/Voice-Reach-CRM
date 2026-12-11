@@ -12,10 +12,10 @@ export async function legacyAi<T>(
   run: () => Promise<T>,
 ) {
   if(await hasInternalAccess(owner))return withInternalAi(owner,key,run);
-  if (!aiMeteringEnabled()) return run();
+  if (!aiMeteringEnabled()) return withInternalAi(owner,key,run);
   const e = await aiEntitlement(owner);
   if (e.verified && e.tier) return meteredAi(owner, capability, key, run);
-  if (e.verified && ["active", "trialing"].includes(e.status)) return run();
+  if (e.verified && ["active", "trialing"].includes(e.status)) return withInternalAi(owner,key,run);
   throw new AssistantFailure(
     "AI subscription status could not be verified. Existing CRM records are unchanged.",
     403,

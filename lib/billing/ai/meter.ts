@@ -97,7 +97,7 @@ export async function meteredAi<T>(
   const reservation = await reserveAi(owner, capability, key, units);
   let result: T;
   try {
-    result = await run();
+    result = await withInternalAi(owner,key,run);
   } catch (error) {
     await settleAi(reservation, false);
     throw error;

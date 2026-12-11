@@ -8,7 +8,7 @@ try{
  process.env.INTERNAL_ACCOUNT_PAID_EXECUTION_ENABLED='false';await assert.rejects(()=>context(owner,'disabled',()=>send(url,body)),/disabled/);checks++;assert.equal(calls,0);checks++;
  // Ordinary subscribers retain their existing transport, without the internal budget RPC.
  await send(url,body,{ownerId:'ordinary'});assert.equal(calls,1);assert.equal(reserves,0);checks++;
- process.env.INTERNAL_ACCOUNT_PAID_EXECUTION_ENABLED='true';await context(owner,'first',()=>send(url,body));assert.equal(calls,2);assert.equal(reserves,1);assert.deepEqual(settles,['committed']);checks++;
+ process.env.INTERNAL_ACCOUNT_PAID_EXECUTION_ENABLED='true';await assert.rejects(()=>send(url,body),/authenticated owner/);checks++;await context(owner,'first',()=>send(url,body));assert.equal(calls,2);assert.equal(reserves,1);assert.deepEqual(settles,['committed']);checks++;
  await assert.rejects(()=>context(owner,'first',()=>send(url,body)),/duplicate/);assert.equal(calls,2);checks++;
  await assert.rejects(()=>context(owner,'bad',()=>send(url,{...body,body:JSON.stringify({model:'bad',max_tokens:999999})})),/envelope/);assert.equal(calls,2);checks++;
  await assert.rejects(()=>context(owner,'external-tool',()=>send('https://api.openai.com/v1/responses',{...body,body:JSON.stringify({model:'test',max_output_tokens:100,tools:[{type:'web_search'}]})})),/Hosted paid tools/);checks++;

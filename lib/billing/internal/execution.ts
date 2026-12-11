@@ -33,7 +33,8 @@ export type Boundary={ownerId?:string;operationKey?:string;kind?:Kind;units?:num
  */
 export async function internalProviderFetch(url:string,init:RequestInit,boundary:Boundary={}):Promise<Response>{
  const current=context.getStore(),owner=boundary.ownerId??current?.ownerId;
- if(!owner || !await hasInternalAccess(owner))return fetch(url,init);
+ if(!owner){if(process.env.INTERNAL_ACCOUNT_ACCESS_ENABLED==="true"||process.env.INTERNAL_ACCOUNT_PAID_EXECUTION_ENABLED==="true")throw Error("An authenticated owner is required at the paid-provider boundary.");return fetch(url,init);}
+ if(!await hasInternalAccess(owner))return fetch(url,init);
  if(current&&current.ownerId!==owner)throw Error("Internal provider owner mismatch");
  if(process.env.INTERNAL_ACCOUNT_PAID_EXECUTION_ENABLED!=="true")throw Error("Internal paid-provider execution is disabled.");
  if((boundary.kind??"ai")!=="ai"&&process.env.ALLOW_LIVE_OUTBOUND!=="true")throw Error("Outbound messaging remains disabled.");
