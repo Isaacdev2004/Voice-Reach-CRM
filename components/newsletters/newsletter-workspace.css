@@ -90,3 +90,6 @@
   .newsletter-feature-copy { max-width: 90%; }
   .newsletter-feature::after { background: linear-gradient(90deg, #faf7f1 40%, #faf7f1ed 68%, #faf7f152); }
 }
+.newsletter-editor-preview { width: 100%; margin: 12px auto 0; overflow-wrap: anywhere; }
+.newsletter-editor-preview[data-width="mobile"] { max-width: 390px; }
+.newsletter-editor .newsletter-actions button[aria-pressed="true"] { background: #173d2b; color: #fff; }

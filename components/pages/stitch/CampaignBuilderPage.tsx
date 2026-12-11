@@ -73,6 +73,7 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
   const [addStepOpen, setAddStepOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [editorialPreview, setEditorialPreview] = useState(false);
+  const [editorialWidth, setEditorialWidth] = useState<"desktop" | "mobile">("desktop");
   const [editingStep, setEditingStep] = useState<CampaignStep | null>(null);
   const [activateOpen, setActivateOpen] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -569,7 +570,16 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
       {draftStatusPanel}
       {!emailStep ? <p role="status">This draft contains a full campaign sequence. <Link href={`/dashboard/campaigns?edit=${dbCampaignId ?? newDraftId}#campaign-builder`}>Continue in Campaign Builder</Link> to preserve and edit every step.</p> : <fieldset disabled={activating} className="newsletter-editor-fields">
         <div className="newsletter-editor-toolbar"><label>Newsletter name<input aria-label="Newsletter name" value={campaign.name} onChange={e=>setCampaign(previous=>({...previous,name:e.target.value}))}/></label><button className="newsletter-primary" disabled={savingTemplate} onClick={()=>void handleSaveTemplate()}>{savingTemplate ? "Saving…" : "Save Draft"}</button><button onClick={()=>setEditorialPreview(value=>!value)}>{editorialPreview ? "Back to editing" : "Preview newsletter"}</button><button onClick={()=>setPreviewOpen(true)}>Check personalized message</button></div>
-        {editorialPreview ? <article className="newsletter-editor-preview"><WorkspaceBusinessLogo/><h2>{emailStep.title}</h2><p className="newsletter-editor-copy">{emailStep.description}</p><small>Editorial Brand Kit preview. Merge fields are placeholders until personalized. Actual outgoing email is plain text; this layout and logo are not embedded in delivery.</small></article> : <><label>Subject line<input aria-label="Subject line" value={emailStep.title} onChange={e=>updateEmail({title:e.target.value})}/></label><label>Newsletter content<textarea aria-label="Newsletter content" value={emailStep.description} onChange={e=>updateEmail({description:e.target.value})}/></label><p>Your professional merge fields use your saved sender settings. <Link href="/dashboard/settings">Review professional information &amp; Brand Kit</Link>. Check the personalized message before choosing an audience.</p></>}
+        {editorialPreview ? <div>
+          <div className="newsletter-actions" role="group" aria-label="Newsletter preview width">
+            <button type="button" aria-pressed={editorialWidth === "desktop"} onClick={() => setEditorialWidth("desktop")}>Desktop</button>
+            <button type="button" aria-pressed={editorialWidth === "mobile"} onClick={() => setEditorialWidth("mobile")}>Mobile</button>
+          </div>
+          <article className="newsletter-editor-preview" data-width={editorialWidth}>
+            <WorkspaceBusinessLogo/><h2>{emailStep.title}</h2><p className="newsletter-editor-copy">{emailStep.description}</p>
+            <small>Preview using your saved Brand Kit. Outgoing emails use plain text.</small>
+          </article>
+        </div> : <><label>Subject line<input aria-label="Subject line" value={emailStep.title} onChange={e=>updateEmail({title:e.target.value})}/></label><label>Newsletter content<textarea aria-label="Newsletter content" value={emailStep.description} onChange={e=>updateEmail({description:e.target.value})}/></label><p>Your professional merge fields use your saved sender settings. <Link href="/dashboard/settings">Review professional information &amp; Brand Kit</Link>. Check the personalized message before choosing an audience.</p></>}
         {liveCampaignHref && <Link className="newsletter-continue" href={liveCampaignHref}>Continue to campaign review →</Link>}
         <p>Saved as a draft only. No audience is selected, campaign launched or email sent.</p>
       </fieldset>}
@@ -656,19 +666,17 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
                 <Icon name="add" className="text-[18px]" />
                 New campaign
               </button>
-              {PRODUCT_CAMPAIGN_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.templateKey}
-                  type="button"
-                  onClick={() => loadSampleTemplate(tpl.templateKey)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant/30 px-4 py-1.5 text-[13px] font-medium text-taupe hover:bg-champagne"
-                >
-                  <Icon name="content_copy" className="text-[18px]" />
-                  {tpl.featured
-                    ? "Load: Cold lead re-engage"
-                    : `Load: ${tpl.name}`}
-                </button>
-              ))}
+              <details className="rounded-lg border border-outline-variant/20 px-3 py-2">
+                <summary className="cursor-pointer text-[13px] font-medium text-ink">Use a template</summary>
+                <div className="mt-2 grid gap-1">
+                  {PRODUCT_CAMPAIGN_TEMPLATES.map(template => (
+                    <button key={template.templateKey} type="button" className="cl-button justify-start"
+                      onClick={() => loadSampleTemplate(template.templateKey)}>
+                      {template.name}
+                    </button>
+                  ))}
+                </div>
+              </details>
             </div>
 
             <div className="mt-4 flex flex-wrap items-end gap-4">
@@ -721,12 +729,12 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
                   loadingCampaign ||
                   !draft.hydrated
                 }
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-rose-gold px-6 py-2.5 text-[14px] font-medium text-ivory shadow-card transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#173d2b] px-6 py-2.5 text-[14px] font-medium text-white shadow-card transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 <Icon name="rocket_launch" className="text-[18px]" />
                 {campaignStatus === "queued"
                   ? "Campaign queued"
-                  : "Activate campaign"}
+                  : "Review & activate"}
               </button>
               {liveCampaignHref ? (
                 <Link

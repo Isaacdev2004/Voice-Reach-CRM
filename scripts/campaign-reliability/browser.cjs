@@ -310,7 +310,7 @@ const esbuild = require("esbuild");
     await page
       .getByLabel("Campaign name", { exact: true })
       .fill("Latest edits before activation");
-    await page.getByRole("button", { name: /Activate campaign/ }).click();
+    await page.getByRole("button", { name: /Review & activate/i }).click();
     await page.getByLabel(/All eligible/).check();
     await page.getByRole("button", { name: "Activate now" }).click();
     await page

@@ -55,13 +55,19 @@ export function EditCampaignStepModal({
   draftStatus,
   draftError,
 }: EditCampaignStepModalProps) {
-  const [type, setType] = useState<CampaignStepType>("email");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [subject, setSubject] = useState("");
-  const [day, setDay] = useState(1);
-  const [timeLabel, setTimeLabel] = useState("9:00 AM");
-  const [attachments, setAttachments] = useState<CampaignStepAttachment[]>([]);
+  const [type, setType] = useState<CampaignStepType>(step?.type ?? "email");
+  const [title, setTitle] = useState(step?.title ?? "");
+  const [description, setDescription] = useState(() => {
+    const copy = step?.description ?? "";
+    const split = inline && step?.type === "email" ? splitEmailSubjectBody(copy) : null;
+    return split?.subject != null ? split.body : copy;
+  });
+  const [subject, setSubject] = useState(() =>
+    inline && step?.type === "email" ? splitEmailSubjectBody(step.description).subject ?? "" : "",
+  );
+  const [day, setDay] = useState(() => parseDayNumber(step?.dayLabel ?? "Day 1"));
+  const [timeLabel, setTimeLabel] = useState(step?.timeLabel || "9:00 AM");
+  const [attachments, setAttachments] = useState<CampaignStepAttachment[]>(step?.attachments ?? []);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
