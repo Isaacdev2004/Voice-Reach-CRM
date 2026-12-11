@@ -3,7 +3,7 @@ import { requireUserId } from "@/lib/auth";
 import { apiError,apiOk,withApiHandler } from "@/lib/api-response";
 import { isUuid } from "@/lib/contacts/is-uuid";
 import { normalizeE164 } from "@/lib/communications/inbound";
-import { customerCareSender,customerCareStorageAllowed } from "@/lib/messaging/isv/customer-care";
+import { customerCareSender,customerCareStorageAllowed,customerCareBaseUrl } from "@/lib/messaging/isv/customer-care";
 import { CareConsentAction } from "@/lib/messaging/isv/customer-care-consent";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 type Route={params:Promise<{id:string}>};
@@ -17,7 +17,7 @@ export const GET=withApiHandler<Route>(async(_request,context)=>{
 export const POST=withApiHandler<Route>(async(request,context)=>{
  const owner=await requireUserId(),{id}=await context.params;
  if(!customerCareStorageAllowed()||owner!==customerCareSender.ownerId||!isUuid(id))return apiError("Not found",{status:404});
- if(request.headers.get("origin")!==process.env.APP_BASE_URL?.replace(/\/$/,"")||!request.headers.get("content-type")?.startsWith("application/json"))return apiError("Request not verified",{status:403});
+ if(request.headers.get("origin")!==customerCareBaseUrl()||!request.headers.get("content-type")?.startsWith("application/json"))return apiError("Request not verified",{status:403});
  const text=await request.text();if(Buffer.byteLength(text)>8192)return apiError("Request too large",{status:413});
  let data:unknown;try{data=JSON.parse(text);}catch{return apiError("Invalid JSON",{status:400});}
  const input=CareConsentAction.parse(data);
