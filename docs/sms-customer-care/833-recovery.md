@@ -1,11 +1,25 @@
 # 833 Customer Care SMS recovery
 
-This draft implements the inbound slice. The dedicated inbound and delivery endpoints
-default to HTTP 503. An explicit webhook flag, exact Twilio account SID, HTTPS callback
-base, and matching active owner assignment and encrypted account credential are required.
-The existing managed receipt and delivery RPCs record validated events and apply tenant
-isolation, replay protection, STOP suppression, and audit history. This release adds no
-provider send call. The general SMS path blocks this number even if an assignment exists.
+Contact Detail supports both directions, unread replies, approved service templates,
+and explicit review and confirmation. The review expires after five minutes and binds
+the owner, contact, sender, destination, record version and rendered body. Only a
+bound appointment, existing 833 inquiry, or recorded transaction can produce a message.
+
+The dedicated webhooks default off. They require the exact Twilio account, HTTPS
+callback base, isolated database binding, and matching active owner assignment and
+encrypted account credential. The send path independently defaults off. Its SQL
+reservation checks the latest verified 833 consent, existing withdrawal and suppression,
+owner/contact/destination, current assignment, and verified monthly spending policy.
+The STOP lock is shared with inbound ingestion. An already-authorized in-flight message
+cannot be recalled. Failed and ambiguous attempts retain their reservation. The general
+SMS path blocks 833. Production-bound transport cannot run in Preview.
+
+The schema proposal installs tables and permissions only. No sender, budget, consent,
+rate, or verification rows are seeded. The pricing policy is a conservative outbound
+reservation based on verified account-specific segment cost and opening exposure.
+Carrier-charged inbound or automated opt-out replies occur outside the app dispatcher.
+Include those charges in the reviewed opening allocation and maintain a separate provider
+limit or monitored reserve. The app's outbound cap alone cannot cap incoming traffic.
 
 ## Remaining evidence
 
@@ -18,10 +32,11 @@ confirmation terms in the approval record and the account's current per-segment 
 including provider replies and carrier fees. Do not paste credentials into the PR.
 
 The separate 760 A2P marketing campaign and case #30658834 are outside this release.
-A Customer Care send path still requires an approved consent and confirmation flow,
-server-rendered service templates, fresh rate and opening spend evidence, atomic
-spending and deduplication, and default-off send authorization. PR #87's founder
-acceptance is separate. Use its scoped components only after review against current main.
+Before Production approval, reconcile the exact schema, independently verify the 833
+routing, opt-in and confirmation flow and signer, and establish an account-specific
+all-fee ceiling and opening allocation. The verified consent source is service-role
+only. A public preference receipt, trial entitlement, or ordinary CRM consent does
+not populate it. PR #87 founder acceptance is separate.
 
 ## Candidate bounded live test
 

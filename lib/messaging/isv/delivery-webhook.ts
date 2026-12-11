@@ -1,4 +1,5 @@
 import { customerCareSender, inboundCustomerCareAccount } from "./customer-care";
+import { normalizeE164 } from "@/lib/communications/inbound";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { resolveCredential, digest } from "@/lib/messaging/isv/service";
 import {
@@ -40,7 +41,7 @@ export async function managedDeliveryWebhook(request: Request, scope?: "customer
       ].includes(raw.MessageStatus || "")
     )
       return new Response(null, { status: 400 });
-    if (scope && raw.AccountSid !== accountScope) return new Response(null, { status: 403 });
+    if (scope && (raw.AccountSid !== accountScope || normalizeE164(raw.From || "") !== customerCareSender.number)) return new Response(null, { status: 403 });
     const assignment = db
       .from("isv_sms_assignments")
       .select("owner_id,id")

@@ -144,6 +144,40 @@ function sql(input) {
     }
     assert(denied);
   }
+  await sql(fs.readFileSync(path.join(__dirname, "../../docs/sms-customer-care/833-schema.proposed.sql"), "utf8"));
+  const careOwner = "user_3K3RSKGuUrGj35waMWovWke7S9K";
+  const careBusiness = "00000000-0000-4000-8000-000000000021";
+  const careAssignment = "00000000-0000-4000-8000-000000000022";
+  const careAccount = "AC" + "b".repeat(32);
+  const phoneSid = "PN" + "b".repeat(32);
+  const serviceSid = "MG" + "b".repeat(32);
+  const verification = "HH778d7e5e2b869c6212035c6ac543808c";
+  const contacts = [23, 24].map((n) => ({
+    id: "00000000-0000-4000-8000-0000000000" + n,
+    phone: "+140755501" + n,
+  }));
+  await sql(`
+    insert into isv_sending_businesses(id,owner_id,legal_name,website,responsible_party,verified_at)
+      values('${careBusiness}','${careOwner}','Synthetic CI','https://example.test','agent',now());
+    insert into isv_provider_credentials select '${careOwner}','${careAccount}',envelope,revision,updated_at
+      from isv_provider_credentials where owner_id='A';
+    insert into isv_sms_assignments(id,owner_id,business_id,account_sid,phone_sid,messaging_service_sid,from_number,approved_purpose,registration_status,number_associated,verified_at,provider_evidence_reference,messaging_enabled,verification_source,registration_kind,tollfree_verification_sid)
+      values('${careAssignment}','${careOwner}','${careBusiness}','${careAccount}','${phoneSid}','${serviceSid}','+18339977884','service','approved',true,now(),'synthetic',true,'twilio_api','toll_free','${verification}');
+    insert into customer_care_sms_policy values('${careOwner}','${careAssignment}','${careAccount}','${phoneSid}','${serviceSid}',
+      true,now()+interval '1 day','synthetic',1,0,date_trunc('month',now() at time zone 'UTC')::date,10000);
+    ${contacts.map((row) => `
+      insert into contacts(id,owner_id,phone) values('${row.id}','${careOwner}','${row.phone}');
+      insert into isv_sms_consent(owner_id,business_id,contact_id,tollfree_verification_sid,phone,purpose,status,source,disclosure_version,proof_reference,captured_at)
+        values('${careOwner}','${careBusiness}','${row.id}','${verification}','${row.phone}','service','granted','verified_customer_care_confirmation','v1','synthetic',now());
+    `).join("")}
+  `);
+  const spendRace = await Promise.all(contacts.map((row, index) => sql(`
+    set role service_role;
+    select customer_care_sms_reserve('${careOwner}','${careAssignment}','${row.id}','${row.phone}',
+      'care:${String(index).repeat(64)}','hash','Synthetic appointment',1,'${careAccount}','${phoneSid}','${serviceSid}');
+  `)));
+  assert.deepEqual(spendRace.sort(), ["f", "t"]);
+  assert.equal(await sql("select sum(reserved_micros) from customer_care_sms_messages;"), "10000");
   console.log(
     JSON.stringify({
       result: "PASS",
@@ -157,6 +191,7 @@ function sql(input) {
         "in-flight boundary",
         "client role denial",
         "early callback projection",
+        "atomic Customer Care cap across two recipients",
       ],
     }),
   );

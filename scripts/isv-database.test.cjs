@@ -345,6 +345,48 @@ const { PGlite } = require(
     Array.from({ length: 20 }, (_, n) => claim("queued-" + n)),
   );
   ok(responses.every((r) => !r[0].ok));
+  await db.exec(fs.readFileSync(path.join(__dirname, "../docs/sms-customer-care/833-schema.proposed.sql"), "utf8"));
+  const careOwner = "user_3K3RSKGuUrGj35waMWovWke7S9K";
+  const careAccount = "AC" + "b".repeat(32);
+  const carePhoneSid = "PN" + "b".repeat(32);
+  const careService = "MG" + "b".repeat(32);
+  const verification = "HH778d7e5e2b869c6212035c6ac543808c";
+  await q("insert into contacts(id,owner_id,phone) values($1,$2,$3)", [id(121), careOwner, phone]);
+  await q("insert into isv_sending_businesses(id,owner_id,legal_name,website,responsible_party,verified_at) values($1,$2,'QA','https://example.test','agent',now())", [id(122), careOwner]);
+  await q("insert into isv_provider_credentials(owner_id,account_sid,envelope) values($1,$2,$3)", [careOwner, careAccount, envelope]);
+  await q(`insert into isv_sms_assignments(id,owner_id,business_id,account_sid,phone_sid,messaging_service_sid,from_number,approved_purpose,registration_status,number_associated,verified_at,provider_evidence_reference,messaging_enabled,verification_source,registration_kind,tollfree_verification_sid)
+    values($1,$2,$3,$4,$5,$6,'+18339977884','service','approved',true,now(),'synthetic',true,'twilio_api','toll_free',$7)`,
+    [id(123), careOwner, id(122), careAccount, carePhoneSid, careService, verification]);
+  const careReserve = async (suffix, segments = 1, actor = careOwner) =>
+    (await q("select customer_care_sms_reserve($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as ok",
+      [actor, id(123), id(121), phone, "care:" + suffix.repeat(64), "hash", "Synthetic appointment", segments, careAccount, carePhoneSid, careService]))[0].ok;
+  ok(!await careReserve("a"));
+  await q(`insert into customer_care_sms_policy(owner_id,assignment_id,account_sid,phone_sid,service_sid,enabled,expires_at,evidence_reference,cents_cap,opening_micros,opening_month,segment_micros)
+    values($1,$2,$3,$4,$5,true,now()+interval '1 day','synthetic ceiling only',2,0,date_trunc('month',now() at time zone 'UTC')::date,10000)`,
+    [careOwner,id(123),careAccount,carePhoneSid,careService]);
+  ok(!await careReserve("a"));
+  await q(`insert into isv_sms_consent(owner_id,business_id,contact_id,tollfree_verification_sid,phone,purpose,status,source,disclosure_version,proof_reference,captured_at)
+    values($1,$2,$3,$4,$5,'service','granted','verified_customer_care_confirmation','v1','synthetic evidence',now())`,
+    [careOwner,id(122),id(121),verification,phone]);
+  await db.exec("set role authenticated");
+  let clientDenied = false;
+  try { await careReserve("a"); } catch { clientDenied = true; }
+  ok(clientDenied);
+  await db.exec("set role service_role");
+  ok(!await careReserve("a", 1, "A"));
+  ok(!await careReserve("a", 3));
+  ok(await careReserve("a"));
+  ok(!await careReserve("a"));
+  ok(!await careReserve("b"));
+  await q("update isv_sms_dispatches set state='sent' where owner_id=$1", [careOwner]);
+  ok(!await careReserve("b", 2));
+  ok(await careReserve("b"));
+  ok(!await careReserve("c"));
+  await q("select isv_receive_sms($1,$2,'SM-care-stop','hash',$3,'STOP','stop',null)", [careOwner,id(123),phone]);
+  await db.exec("reset role");
+  await q("update customer_care_sms_policy set cents_cap=4 where owner_id=$1", [careOwner]);
+  ok(!await careReserve("c"));
+  ok((await q("select count(*)::int as n from customer_care_sms_messages"))[0].n===2);
   await db.close();
   console.log(
     JSON.stringify({

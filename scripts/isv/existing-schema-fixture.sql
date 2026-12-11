@@ -8,8 +8,8 @@ grant select,insert on inbound_communications,communication_suppressions,engagem
 grant select,update on contacts,campaign_step_runs to service_role;
 grant select on campaign_recipients to service_role;
 
-create table audit_logs(owner_id text,action text,entity_type text,metadata jsonb);
-grant insert on audit_logs to service_role;
+create table audit_logs(owner_id text,action text,entity_type text,metadata jsonb,created_at timestamptz not null default now());
+grant select,insert on audit_logs to service_role;
 
 create table outbound_messages(id uuid primary key,owner_id text,provider text,provider_message_id text);
 create table outbound_delivery_events(owner_id text,message_id uuid,provider text,event_key text unique,event_type text,occurred_at timestamptz,source text,error_code text);
