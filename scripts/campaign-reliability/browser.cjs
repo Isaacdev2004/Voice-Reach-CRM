@@ -310,7 +310,7 @@ const esbuild = require("esbuild");
     await page
       .getByLabel("Campaign name", { exact: true })
       .fill("Latest edits before activation");
-    await page.getByRole("button", { name: /Activate campaign/ }).click();
+    await page.getByRole("button", { name: /Review & activate/i }).click();
     await page.getByLabel(/All eligible/).check();
     await page.getByRole("button", { name: "Activate now" }).click();
     await page
@@ -383,50 +383,30 @@ const esbuild = require("esbuild");
         ),
       ),
     );
-    await page.getByRole("button", { name: "Edit copy", exact: true }).click();
-    await page
-      .getByRole("dialog")
-      .locator("textarea")
-      .fill("Modal typing is saved before Done");
-    await page.waitForFunction(() =>
-      Object.values(JSON.parse(localStorage.getItem("qa-server"))).some((x) =>
-        x.snapshot.steps.some(
-          (s) => s.description === "Modal typing is saved before Done",
-        ),
+    const firstStep = page.locator(".campaign-journey > li").first();
+    await firstStep.locator("summary").click();
+    await firstStep.getByRole("button", { name: "Edit message", exact: true }).click();
+    await firstStep.locator("textarea").fill("Unconfirmed text must remain local");
+    await firstStep.getByRole("button", { name: "Cancel", exact: true }).click();
+    ok(await page.evaluate(() =>
+      !Object.values(JSON.parse(localStorage.getItem("qa-server"))).some((item) =>
+        item.snapshot.steps.some(step => step.description.includes("Unconfirmed text must remain local")),
       ),
-    );
-    await page
-      .getByRole("dialog")
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "qa.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from("test"),
-      });
-    await page
-      .getByRole("dialog")
-      .locator("textarea")
-      .fill("Typing during upload must survive");
+    ));
+    await firstStep.getByRole("button", { name: "Edit message", exact: true }).click();
+    await firstStep.locator("input[type=file]").setInputFiles({
+      name: "qa.txt", mimeType: "text/plain", buffer: Buffer.from("test"),
+    });
+    await firstStep.locator("textarea").fill("Typing during upload must survive");
+    await firstStep.getByRole("button", { name: "Save Changes", exact: true }).click();
     await page.waitForFunction(() =>
-      Object.values(JSON.parse(localStorage.getItem("qa-server"))).some((x) =>
-        x.snapshot.steps.some(
-          (s) =>
-            s.description === "Typing during upload must survive" &&
-            s.attachments?.length === 1,
+      Object.values(JSON.parse(localStorage.getItem("qa-server"))).some((item) =>
+        item.snapshot.steps.some(step =>
+          step.description.includes("Typing during upload must survive") && step.attachments?.length === 1,
         ),
       ),
     );
     checks++;
-    await page.keyboard.press("Escape");
-    ok(
-      await page.evaluate(() =>
-        Object.values(JSON.parse(localStorage.getItem("qa-server"))).some((x) =>
-          x.snapshot.steps.some(
-            (s) => s.description === "Typing during upload must survive",
-          ),
-        ),
-      ),
-    );
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.screenshot({
       path: path.join(root, "docs/campaign-reliability/saved-desktop.png"),
@@ -437,6 +417,28 @@ const esbuild = require("esbuild");
       path: path.join(root, "docs/campaign-reliability/saved-mobile.png"),
       fullPage: true,
     });
+    await page.goto(`http://127.0.0.1:${server.address().port}/dashboard/campaigns?new=1`);
+    await page.getByLabel("Campaign name").fill("Guided draft");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Choose audience", exact: true }).click();
+    const audienceDialog = page.getByRole("dialog", { name: "Choose an audience" });
+    await audienceDialog.getByLabel(/All eligible/).check();
+    await audienceDialog.getByRole("button", { name: "Use this audience" }).click();
+    ok(!(await page.evaluate(() => window.__requests)).some(r => r.path === "/api/campaigns/builder"));
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: /Add step/i }).click();
+    const stepDialog = page.getByRole("dialog", { name: "Add automation step" });
+    await stepDialog.getByRole("button", { name: /^mail email$/i }).click();
+    await stepDialog.locator("input").first().fill("Guided follow-up");
+    await stepDialog.getByRole("button", { name: "Add to sequence" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("heading", { name: "Review campaign" }).waitFor();
+    await page.getByRole("heading", { name: "Readiness checklist" }).waitFor();
+    ok(await page.getByText("Unable to Verify", { exact: true }).count() >= 1);
+    await page.getByRole("button", { name: "Review & activate" }).click();
+    ok(await page.getByRole("dialog", { name: "Activate campaign" }).getByLabel(/All eligible/).isChecked());
+    await page.getByRole("dialog", { name: "Activate campaign" }).getByRole("button", { name: "Cancel" }).click();
+    ok(!(await page.evaluate(() => window.__requests)).some(r => r.path === "/api/campaigns/builder"));
     ok(errors.length === 0);
     console.log(
       `PASS ${checks} browser assertions: autosave, refresh restoration, failed requests, local recovery, navigation warning, retry, version restore, conflict preservation; actual editor + synthetic API. No hosted authentication or outbound delivery.`,
