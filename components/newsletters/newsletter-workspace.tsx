@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import Image from "next/image";
@@ -9,6 +9,8 @@ import { CampaignBuilderPage } from "@/components/pages/stitch/CampaignBuilderPa
 import { WorkspaceBusinessLogo } from "@/components/branding/workspace-brand-provider";
 import { WEEKLY_NEWSLETTERS, editorialEdition } from "@/lib/marketing/editorial/library";
 import { newsletterTopic } from "@/lib/marketing/editorial/newsletter-topics";
+import type { CampaignDefinition } from "@/lib/crm/types";
+import { safeFetch } from "@/lib/api-response";
 import type { LibraryCampaign } from "@/lib/campaigns/library-data";
 import "./newsletter-workspace.css";
 
@@ -48,6 +50,106 @@ function OwnerNewsletters() {
   const [draftError, setDraftError] = useState(false);
   const [draftLoading, setDraftLoading] = useState(true);
   const [retry, setRetry] = useState(0);
+  const [copyBusy, setCopyBusy] = useState<string | null>(null);
+  const [copyNotice, setCopyNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const copying = useRef(false);
+  const pendingCopy = useRef<{ source: string; request: { campaignId: string; operationId: string; expectedRevision: number; snapshot: CampaignDefinition } } | null>(null);
+
+  const duplicateDraft = async (source: string) => {
+    if (copying.current || (!pendingCopy.current && !window.confirm("Create a separate copy of this newsletter draft?"))) return;
+    if (pendingCopy.current && pendingCopy.current.source !== source) {
+      setCopyNotice({ text: "Retry the previous copy before starting another one.", error: true });
+      return;
+    }
+    copying.current = true;
+    setCopyBusy(source);
+    setCopyNotice(null);
+    try {
+      if (!pendingCopy.current) {
+        const result = await safeFetch<{ draft: { state: string; snapshot: CampaignDefinition } | null }>(
+          `/api/campaigns/drafts?id=${encodeURIComponent(source)}`, { cache: "no-store" },
+        );
+        const draft = result.success ? result.data.draft : null;
+        if (draft?.state !== "draft" || !draft.snapshot.id.startsWith("newsletter-") ||
+            draft.snapshot.steps.length !== 1 || draft.snapshot.steps[0].type !== "email") {
+          setCopyNotice({ text: "This newsletter has no eligible saved draft to copy.", error: true });
+          return;
+        }
+        const campaignId = crypto.randomUUID();
+        pendingCopy.current = { source, request: {
+          campaignId,
+          operationId: crypto.randomUUID(),
+          expectedRevision: 0,
+          snapshot: {
+            ...draft.snapshot,
+            id: `newsletter-${campaignId}`,
+            name: `${draft.snapshot.name.slice(0, 235)} (copy)`,
+            stats: { reach: 0, replies: 0, responseRate: 0 },
+            steps: draft.snapshot.steps.map(step => ({ ...step, id: crypto.randomUUID(), status: "draft" })),
+          },
+        } };
+      }
+      const result = await safeFetch("/api/campaigns/drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pendingCopy.current.request),
+      });
+      if (!result.success) {
+        setCopyNotice({ text: "The copy has not been confirmed. Retry this draft to check the same operation.", error: true });
+        return;
+      }
+      pendingCopy.current = null;
+      setCopyNotice({ text: "Newsletter draft copied.", error: false });
+      setRetry(value => value + 1);
+    } finally {
+      copying.current = false;
+      setCopyBusy(null);
+    }
+  };
+
+  const [deleting, setDeleting] = useState<{ draft: LibraryCampaign; revision: number } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const deleteLock = useRef(false);
+  const confirmDelete = async (draft: LibraryCampaign) => {
+    if (deleteLock.current) return;
+    deleteLock.current = true;
+    setDeleteBusy(true);
+    setCopyNotice(null);
+    try {
+      const lookup = await safeFetch<{ draft: { revision: number; state: string } | null }>(
+        `/api/campaigns/drafts?id=${encodeURIComponent(draft.id)}`, { cache: "no-store" },
+      );
+      if (!lookup.success || lookup.data.draft?.state !== "draft") {
+        setCopyNotice({ text: "This newsletter has no eligible saved draft to delete.", error: true });
+        return;
+      }
+      setDeleting({ draft, revision: lookup.data.draft.revision });
+    } finally {
+      setDeleteBusy(false);
+      deleteLock.current = false;
+    }
+  };
+  const deleteDraft = async () => {
+    if (!deleting || deleteLock.current) return;
+    deleteLock.current = true;
+    setDeleteBusy(true);
+    setCopyNotice(null);
+    const id = encodeURIComponent(deleting.draft.id);
+    try {
+      const response = await safeFetch(`/api/campaigns/drafts?campaignId=${id}&revision=${deleting.revision}`, { method: "DELETE" });
+      if (!response.success) {
+        setCopyNotice({ text: response.error, error: true });
+        return;
+      }
+      setDrafts(previous => previous.filter(draft => draft.id !== deleting.draft.id));
+      setCopyNotice({ text: "Newsletter draft removed from your library.", error: false });
+    } finally {
+      setDeleting(null);
+      setDeleteBusy(false);
+      deleteLock.current = false;
+    }
+  };
+
   useEffect(() => {
     if (editing) return;
     const controller = new AbortController();
@@ -100,13 +202,17 @@ function OwnerNewsletters() {
       </section>
       <section aria-labelledby="newsletter-drafts">
         <h2 id="newsletter-drafts">My Drafts</h2>
+        {copyNotice && <p role={copyNotice.error ? "alert" : "status"}>{copyNotice.text}</p>}
         {draftLoading ? <p role="status">Loading saved drafts…</p> : draftError ? (
           <p role="alert">Saved drafts could not be loaded. <button onClick={() => setRetry(value => value + 1)}>Retry</button></p>
         ) : drafts.length ? (
           <ul className="newsletter-drafts">{drafts.map(draft => (
             <li key={draft.id}>
               <div><h3>{draft.name}</h3><p>Draft{draft.updated_at && <> · Updated {new Date(draft.updated_at).toLocaleDateString()}</>}</p></div>
-              <Link className="newsletter-secondary" aria-label={`Continue editing ${draft.name}`} href={`/dashboard/newsletters?edit=${encodeURIComponent(draft.id)}`}>Continue editing</Link>
+              <div className="newsletter-actions"><Link className="newsletter-secondary" aria-label={`Continue editing ${draft.name}`} href={`/dashboard/newsletters?edit=${encodeURIComponent(draft.id)}`}>Continue editing</Link>
+              <button className="newsletter-secondary" aria-label={`Duplicate ${draft.name}`} disabled={!!copyBusy} onClick={() => void duplicateDraft(draft.id)}>{copyBusy === draft.id ? "Copying…" : "Duplicate"}</button>
+              <button className="newsletter-secondary" aria-label={`Delete ${draft.name}`} disabled={!!copyBusy || deleteBusy} onClick={() => void confirmDelete(draft)}>Delete</button>
+              </div>
             </li>
           ))}</ul>
         ) : <p>Your saved newsletter drafts will appear here.</p>}
@@ -137,6 +243,15 @@ function OwnerNewsletters() {
           </nav>
         )}
       </section>
+      {deleting && (
+        <Modal open onClose={() => { if (!deleteBusy) setDeleting(null); }} title="Delete newsletter draft?"
+          footer={<div className="newsletter-actions">
+            <button type="button" className="newsletter-secondary" disabled={deleteBusy} onClick={() => setDeleting(null)}>Cancel</button>
+            <button type="button" className="newsletter-primary" disabled={deleteBusy} onClick={() => void deleteDraft()}>{deleteBusy ? "Deleting…" : "Delete draft"}</button>
+          </div>}>
+          <p>Remove “{deleting.draft.name}” from your drafts? Saved revision history is retained.</p>
+        </Modal>
+      )}
       {preview && (
         <Modal open onClose={() => setPreview(null)} title={preview.title} description={newsletterTopic(preview.id)} useSelectedBrandKit size="lg"
           footer={<Link className="newsletter-primary" href={href(preview.id)}>Personalize newsletter</Link>}>

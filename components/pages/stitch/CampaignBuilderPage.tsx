@@ -53,6 +53,9 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
   const router = useRouter();
   const editId = searchParams.get("edit");
 
+  const [wizard, setWizard] = useState<number | null>(() => searchParams.get("new") === "1" && !newsletterMode && !editId ? 0 : null);
+  const [wizardAudience, setWizardAudience] = useState<ActivateCampaignOptions | null>(null);
+  const [audiencePicker, setAudiencePicker] = useState(false);
   const [campaign, setCampaign] = useState<CampaignDefinition>(() =>
     createBlankCampaign(),
   );
@@ -98,6 +101,8 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
     setBaseReady(!editId);
     setEditingStep(null);
     setActivateOpen(false);
+    setAudiencePicker(false);
+    setWizardAudience(null);
     setBoundOwner(userId);
   }, [userId, boundOwner, editId]);
   const recoveryOwner = useRef<string | null>(null);
@@ -603,6 +608,19 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
         >
           Preview personalized messages
         </button>
+        {wizard !== null && (
+          <section className="campaign-creation-guide" aria-label="Creation progress">
+            <ol>{["Details", "Audience", "Sequence", "Review"].map((label, index) =>
+              <li key={label} aria-current={wizard === index ? "step" : undefined}>{index + 1}. {label}</li>
+            )}</ol>
+            <div className="cl-studio-entry">
+              {wizard > 0 && <button type="button" className="cl-button" onClick={() => setWizard(wizard - 1)}>Back</button>}
+              <button type="button" className="cl-button" onClick={() => void handleSaveTemplate()} disabled={savingTemplate}>Save Draft</button>
+              {wizard < 3 && <button type="button" className="cl-button cl-primary" disabled={wizard === 0 ? !campaign.name.trim() : wizard === 2 ? campaign.steps.length === 0 : false} onClick={() => setWizard(wizard + 1)}>Continue</button>}
+            </div>
+          </section>
+        )}
+        {(wizard === null || wizard === 0) &&
         <header className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-3">
@@ -702,7 +720,7 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
             </div>
           </div>
 
-          <div className="flex flex-wrap items-start gap-4">
+          {wizard === null && <div className="flex flex-wrap items-start gap-4">
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
               <button
                 type="button"
@@ -745,8 +763,27 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
                 </Link>
               ) : null}
             </div>
-          </div>
-        </header>
+          </div>}
+        </header>}
+        {wizard === 1 && (
+          <section className="campaign-creation-guide">
+            <h2>Audience</h2>
+            <p>{wizardAudience?.enrollAllEligible ? "All eligible contacts" : wizardAudience?.category ? `Eligible contacts in ${wizardAudience.category}` : wizardAudience?.contactIds?.length ? `${wizardAudience.contactIds.length} selected contacts` : "Choose contacts now or save your draft and decide later."}</p>
+            <button type="button" className="cl-button" onClick={() => setAudiencePicker(true)}>Choose audience</button>
+          </section>
+        )}
+        {wizard === 3 && (
+          <section className="campaign-creation-guide">
+            <h2>Review campaign</h2><p>{campaign.name}</p>
+            <p>{campaign.steps.length} touchpoints · {durationDays} days · {[...new Set(campaign.steps.map(step => step.type.replaceAll("_", " ")))].join(", ")}</p>
+            <p>{wizardAudience?.enrollAllEligible ? "All eligible contacts" : wizardAudience?.category ? `Eligible contacts in ${wizardAudience.category}` : wizardAudience?.contactIds?.length ? `${wizardAudience.contactIds.length} selected contacts` : "Choose an audience before activation."}</p>
+            <p>Review personalization, recording assignments, and contact eligibility before confirming activation.</p>
+            <button type="button" className="cl-button" onClick={() => setPreviewOpen(true)}>Preview personalized messages</button>
+            <button type="button" className="cl-button cl-primary" onClick={() => setActivateOpen(true)} disabled={!campaign.steps.length || activating || campaignStatus === "queued"}>Review &amp; activate</button>
+          </section>
+        )}
+        {(wizard === null || wizard === 2) &&
+
 
         <section id="automation-sequence" className="campaign-builder-journey">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -812,7 +849,7 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
               ))}
             </ol>
           )}
-        </section>
+        </section>}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <LuxuryCard padding="lg" className="lg:col-span-1">
@@ -870,9 +907,19 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
         campaign={campaign}
         durationDays={durationDays}
         onConfirm={handleActivate}
+        initialAudience={wizardAudience}
         loading={activating}
       />
 
+      <ActivateCampaignModal
+        open={audiencePicker}
+        onClose={() => setAudiencePicker(false)}
+        campaign={campaign}
+        durationDays={durationDays}
+        selectionOnly
+        initialAudience={wizardAudience}
+        onConfirm={selection => { setWizardAudience(selection); setAudiencePicker(false); }}
+      />
       <ChangeStepVoiceModal
         open={Boolean(voiceStep)}
         step={voiceStep}

@@ -417,6 +417,26 @@ const esbuild = require("esbuild");
       path: path.join(root, "docs/campaign-reliability/saved-mobile.png"),
       fullPage: true,
     });
+    await page.goto(`http://127.0.0.1:${server.address().port}/dashboard/campaigns?new=1`);
+    await page.getByLabel("Campaign name").fill("Guided draft");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Choose audience", exact: true }).click();
+    const audienceDialog = page.getByRole("dialog", { name: "Choose an audience" });
+    await audienceDialog.getByLabel(/All eligible/).check();
+    await audienceDialog.getByRole("button", { name: "Use this audience" }).click();
+    ok(!(await page.evaluate(() => window.__requests)).some(r => r.path === "/api/campaigns/builder"));
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: /Add step/i }).click();
+    const stepDialog = page.getByRole("dialog", { name: "Add automation step" });
+    await stepDialog.getByRole("button", { name: /^mail email$/i }).click();
+    await stepDialog.locator("input").first().fill("Guided follow-up");
+    await stepDialog.getByRole("button", { name: "Add to sequence" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("heading", { name: "Review campaign" }).waitFor();
+    await page.getByRole("button", { name: "Review & activate" }).click();
+    ok(await page.getByRole("dialog", { name: "Activate campaign" }).getByLabel(/All eligible/).isChecked());
+    await page.getByRole("dialog", { name: "Activate campaign" }).getByRole("button", { name: "Cancel" }).click();
+    ok(!(await page.evaluate(() => window.__requests)).some(r => r.path === "/api/campaigns/builder"));
     ok(errors.length === 0);
     console.log(
       `PASS ${checks} browser assertions: autosave, refresh restoration, failed requests, local recovery, navigation warning, retry, version restore, conflict preservation; actual editor + synthetic API. No hosted authentication or outbound delivery.`,
