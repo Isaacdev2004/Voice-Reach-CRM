@@ -17,7 +17,7 @@ export async function stableInternalOperation(request:Request){
  const supplied=request.headers.get("Idempotency-Key");
  if(supplied){if(supplied.length>128||!/^[a-zA-Z0-9:_-]+$/.test(supplied))throw Error("Invalid operation key");return supplied;}
  const reader=request.clone().body?.getReader();const hash=createHash("sha256");let size=0;
- if(reader)for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>65536){await reader.cancel();throw Error("Use an explicit operation key for this bounded paid request");}hash.update(part.value);}
+ if(reader)for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>65536){void reader.cancel().catch(()=>undefined);throw Error("Use an explicit operation key for this bounded paid request");}hash.update(part.value);}
  return createHash("sha256").update(new URL(request.url).pathname+":"+hash.digest("hex")).digest("hex");
 }
 async function payloadDigest(body:RequestInit["body"]){

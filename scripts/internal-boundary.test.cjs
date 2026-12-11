@@ -24,5 +24,6 @@ try{
  await adapter.send({ownerId:owner,idempotencyKey:'adapter-one',channel:'email',to:'recipient@example.test',body:'SYNTHETIC ONLY',subject:'Synthetic',campaignId:'synthetic',recipientId:'synthetic'});
  assert.equal(calls,5);assert.equal(settles.at(-1),'committed');checks++;
  const request=()=>new Request('https://preview.example/api/ai/generate',{method:'POST',body:'{"subject":"synthetic"}'});assert.equal(await stableInternalOperation(request()),await stableInternalOperation(request()));checks++;
+ await assert.rejects(()=>stableInternalOperation(new Request('https://preview.example/api/ai/generate',{method:'POST',body:'a'.repeat(70000)})),/explicit operation key/);checks++;
  console.log(JSON.stringify({result:'PASS',checks,scope:'Actual paid HTTP boundary; all HTTP mocked. Reserve-before-fetch, disabled flags, scoped payload bounds, ordinary unchanged, duplicate retries, uncertain holds, owner isolation and stable intent keys.'}));
 }finally{global.fetch=original;delete process.env.INTERNAL_ACCOUNT_PAID_EXECUTION_ENABLED;}})().catch(e=>{console.error(e);process.exitCode=1});
