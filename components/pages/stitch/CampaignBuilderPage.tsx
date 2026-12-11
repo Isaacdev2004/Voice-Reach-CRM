@@ -12,7 +12,7 @@ import { ChangeStepVoiceModal } from "@/components/crm/change-step-voice-modal";
 import { EditCampaignStepModal } from "@/components/crm/edit-campaign-step-modal";
 import { ActivateCampaignModal } from "@/components/crm/activate-campaign-modal";
 import { CampaignEditorStrip } from "@/components/crm/campaign-editor-strip";
-import { CampaignFlow } from "@/components/crm/campaign-flow-step";
+import "@/components/campaigns/campaign-studio.css";
 import { LuxuryCard } from "@/components/crm/luxury-card";
 import { Icon } from "@/components/ui/icon";
 import { AppToast } from "@/components/ui/app-toast";
@@ -386,6 +386,17 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
     [campaignStatus],
   );
 
+  const moveDraftStep = (id: string, offset: -1 | 1) => {
+    setCampaign(previous => {
+      const index = previous.steps.findIndex(step => step.id === id);
+      const target = index + offset;
+      if (index < 0 || target < 0 || target >= previous.steps.length) return previous;
+      const steps = [...previous.steps];
+      [steps[index], steps[target]] = [steps[target], steps[index]];
+      return { ...previous, steps: reorderSteps(steps) };
+    });
+  };
+
   const scrollToSequence = () => {
     document
       .getElementById("automation-sequence")
@@ -730,32 +741,14 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
           </div>
         </header>
 
-        <section id="automation-sequence">
+        <section id="automation-sequence" className="campaign-builder-journey">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-serif text-[22px] font-semibold text-ink">
-                Automation sequence
+                The relationship journey
               </h2>
               <p className="text-[14px] text-slate-text">
-                Add steps you want to send. Use merge fields like{" "}
-                <code className="rounded bg-champagne/80 px-1.5 py-0.5 text-[12px]">
-                  {"{{first_name}}"}
-                </code>
-                ,{" "}
-                <code className="rounded bg-champagne/80 px-1.5 py-0.5 text-[12px]">
-                  {"{{property_address}}"}
-                </code>
-                ,{" "}
-                <code className="rounded bg-champagne/80 px-1.5 py-0.5 text-[12px]">
-                  {"{{area}}"}
-                </code>
-                ,{" "}
-                <code className="rounded bg-champagne/80 px-1.5 py-0.5 text-[12px]">
-                  {"{{agent_name}}"}
-                </code>{" "}
-                - they autofill from the contact and your Settings. Don&apos;t
-                leave raw comps like [Comp1Price] in the copy unless you paste
-                real numbers first.
+                {campaign.steps.length} {campaign.steps.length === 1 ? "touchpoint" : "touchpoints"} · {durationDays} {durationDays === 1 ? "day" : "days"}
               </p>
             </div>
             <button
@@ -780,13 +773,37 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
               </p>
             </div>
           ) : (
-            <CampaignFlow
-              steps={campaign.steps}
-              editable
-              onRemoveStep={handleRemoveStep}
-              onEditStep={(step) => setEditingStep(step)}
-              onChangeStepVoice={(step) => setVoiceStep(step)}
-            />
+            <ol className="campaign-journey">
+              {displayedSteps.map((step, index) => (
+                <li key={step.id}>
+                  <details open={editingStep?.id === step.id || undefined}>
+                    <summary>
+                      <span className="campaign-timing">{step.dayLabel}</span>
+                      <span className="campaign-step-title"><strong>{step.title}</strong><small>{step.type === "sms" ? "SMS" : step.type.replaceAll("_", " ")} · {step.timeLabel}</small></span>
+                      <Icon name="expand_more" />
+                    </summary>
+                    <div className="campaign-step-preview">
+                      {editingStep?.id === step.id ? (
+                        <EditCampaignStepModal inline open step={editingStep}
+                          onClose={() => setEditingStep(null)} onSave={handleUpdateStep} />
+                      ) : (
+                        <>
+                          <p className="campaign-step-copy">{step.description}</p>
+                          <div className="campaign-studio-actions">
+                            <button type="button" onClick={() => setEditingStep(step)}>Edit message</button>
+                            {step.type === "voicemail" && <button type="button" onClick={() => setVoiceStep(step)}>{step.voiceAssetId ? "Change recording" : "Assign recording"}</button>}
+                            <button type="button" onClick={() => handleAddStep({ ...step, id: crypto.randomUUID(), status: "draft" })}>Duplicate</button>
+                            <button type="button" disabled={index === 0} onClick={() => moveDraftStep(step.id, -1)}>Move earlier in list</button>
+                            <button type="button" disabled={index === displayedSteps.length - 1} onClick={() => moveDraftStep(step.id, 1)}>Move later in list</button>
+                            <button type="button" onClick={() => { if (window.confirm(`Remove “${step.title}” from this draft?`)) handleRemoveStep(step.id); }}>Remove</button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ol>
           )}
         </section>
 
@@ -840,28 +857,6 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
           }}
         />
 
-        <EditCampaignStepModal
-          open={Boolean(editingStep)}
-          step={editingStep}
-          onClose={() => setEditingStep(null)}
-          onSave={handleUpdateStep}
-          onDraftChange={(updated) =>
-            setCampaign((previous) => {
-              const steps = previous.steps.map((step) =>
-                step.id === updated.id
-                  ? { ...updated, order: step.order }
-                  : step,
-              );
-              return {
-                ...previous,
-                steps,
-                durationDays: campaignDurationFromSteps(steps),
-              };
-            })
-          }
-          draftStatus={draft.state}
-          draftError={draft.error}
-        />
       </fieldset>
       <ActivateCampaignModal
         open={activateOpen}

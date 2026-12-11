@@ -72,7 +72,7 @@ function OwnerNewsletters() {
         <div className="newsletter-hero-image"><Image src="/brand/heroes/notes-botanical-office.png" alt="" fill sizes="(max-width: 650px) 80vw, 58vw" /></div>
         <div className="newsletter-hero-copy">
           <p className="newsletter-eyebrow">The Newsletter Studio</p>
-          <h1>Stay meaningfully connected.</h1>
+          <h1>Stay <em>meaningfully</em> connected.</h1>
           <p>Thoughtful, professional newsletters that keep you top of mind, add value, and strengthen client relationships.</p>
         </div>
       </header>

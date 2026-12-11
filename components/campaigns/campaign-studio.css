@@ -624,3 +624,12 @@
     white-space: nowrap;
   }
 }
+
+.campaign-builder-journey {
+  --cs-ink: #292923;
+  --cs-accent: #173d2b;
+  --cs-muted: #6a6056;
+  --cs-soft: #f8f5ef;
+  --cs-paper: #fffdf8;
+  --cs-border: #ded3c2;
+}
