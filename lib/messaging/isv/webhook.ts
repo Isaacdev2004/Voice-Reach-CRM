@@ -1,3 +1,4 @@
+import { customerCareSender, inboundCustomerCareAccount } from "./customer-care";
 import "server-only";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import {
@@ -11,8 +12,11 @@ const xml = () =>
     headers: { "Content-Type": "text/xml" },
   });
 /** No outbound response messages: STOP/HELP auto-responses must be configured in Twilio Advanced Opt-Out. */
-export async function managedSmsWebhook(request: Request) {
+export async function managedSmsWebhook(request: Request, scope?: "customer-care") {
+  const accountScope = scope ? inboundCustomerCareAccount() : null;
+  if (scope && !accountScope) return new Response("Customer Care webhook disabled", { status: 503 });
   if (
+    !scope &&
     process.env.MANAGED_SMS_PILOT_ENABLED !== "true" &&
     process.env.MANAGED_SMS_WEBHOOKS_ENABLED !== "true"
   )
@@ -37,14 +41,16 @@ export async function managedSmsWebhook(request: Request) {
       (raw.Body || "").length > 4000
     )
       return new Response("Invalid event", { status: 400 });
+    if (scope && (account !== accountScope || to !== customerCareSender.number))
+      return new Response("Unknown sender", { status: 403 });
     // Untrusted routing hints only select a verification key; no mutation occurs before signature validation.
-    const result = await db
+    const assignment = db
       .from("isv_sms_assignments")
       .select("id,owner_id,account_sid,from_number")
       .eq("account_sid", account)
       .eq("from_number", to)
-      .eq("active", true)
-      .maybeSingle();
+      .eq("active", true);
+    const result = await (scope ? assignment.eq("owner_id", customerCareSender.ownerId) : assignment).maybeSingle();
     if (result.error)
       return new Response("Routing unavailable", { status: 503 });
     const a = result.data;

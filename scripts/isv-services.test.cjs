@@ -165,6 +165,100 @@ const { fixture } = require("./campaign-audit/harness.cjs");
       )
     ).status === 400,
   );
+  const customer = f.load("lib/messaging/isv/customer-care.ts").customerCareSender;
+  const inbound = f.load("app/api/webhooks/twilio/customer-care/route.ts");
+  const delivery = f.load("app/api/webhooks/twilio/customer-care/delivery/route.ts");
+  const inboundUrl = "https://qa.example.test/api/webhooks/twilio/customer-care";
+  const makeCallback = (target, payload, token = "synthetic-token") => {
+    const signature = createHmac("sha1", token)
+      .update(target + Object.keys(payload).sort().map((key) => key + payload[key]).join(""))
+      .digest("base64");
+    return new Request(target, {
+      method: "POST",
+      headers: { "x-twilio-signature": signature },
+      body: new URLSearchParams(payload),
+    });
+  };
+  const careFields = { ...fields, To: customer.number, Body: "Unsubscribe", OptOutType: "STOP" };
+  const originalRpc = db.rpc;
+  let scopedReceipts = 0;
+  db.rpc = async (name, params) => {
+    ok(params.p_owner === customer.ownerId && params.p_assignment === assignment.id);
+    if (name === "isv_receive_sms") ok(params.p_kind === "stop");
+    else {
+      ok(name === "isv_record_delivery");
+      ok(params.p_status === "delivered" && params.p_sid === careFields.MessageSid);
+    }
+    scopedReceipts++;
+    return { data: true, error: null };
+  };
+  ok((await inbound.POST(makeCallback(inboundUrl, careFields))).status === 503);
+  process.env.CUSTOMER_CARE_833_ACCOUNT_SID = account;
+  process.env.CUSTOMER_CARE_833_WEBHOOKS_ENABLED = "true";
+  process.env.APP_BASE_URL = "https://qa.example.test";
+  process.env.MANAGED_SMS_PILOT_ENABLED = "false";
+  process.env.ALLOW_LIVE_OUTBOUND = "false";
+  const scopedAssignment = { ...assignment, owner_id: customer.ownerId, from_number: customer.number };
+  f.tables.isv_sms_assignments = [{ ...scopedAssignment, owner_id: "other" }];
+  f.tables.isv_provider_credentials.push({
+    owner_id: customer.ownerId,
+    account_sid: account,
+    envelope: crypto.sealCredential("synthetic-token", { owner: customer.ownerId, accountSid: account }, "test", key),
+  });
+  ok((await inbound.POST(makeCallback(inboundUrl, careFields))).status === 403);
+  f.tables.isv_sms_assignments = [scopedAssignment];
+  ok((await inbound.POST(makeCallback(inboundUrl, { ...careFields, AccountSid: otherAccount }))).status === 403);
+  ok((await inbound.POST(makeCallback(inboundUrl, fields))).status === 403);
+  ok((await inbound.POST(makeCallback(inboundUrl, careFields, "wrong-token"))).status === 403);
+  ok(scopedReceipts === 0);
+  ok((await inbound.POST(makeCallback(inboundUrl, careFields))).status === 200);
+  const deliveryFields = { AccountSid: account, MessageSid: careFields.MessageSid, MessageStatus: "delivered" };
+  ok((await delivery.POST(makeCallback(inboundUrl + "/delivery", deliveryFields, "wrong-token"))).status === 403);
+  ok((await delivery.POST(makeCallback(inboundUrl + "/delivery", deliveryFields))).status === 204);
+  ok(scopedReceipts === 2);
+  const history = f.load("app/api/contacts/[id]/customer-care/route.ts");
+  const ownContactId = f.id(109);
+  const otherContactId = f.id(110);
+  f.tables.contacts.push(
+    { id: ownContactId, owner_id: customer.ownerId, phone: careFields.From },
+    { id: otherContactId, owner_id: "other", phone: careFields.From },
+  );
+  const message = {
+    contact_id: ownContactId,
+    owner_id: customer.ownerId,
+    assignment_id: assignment.id,
+    message_sid: careFields.MessageSid,
+    body: careFields.Body,
+    kind: "stop",
+  };
+  f.tables.isv_inbound_messages = [message, { ...message, owner_id: "other" }];
+  f.tables.communication_suppressions = [
+    { owner_id: customer.ownerId, phone: careFields.From, channel: "sms" },
+  ];
+  const contactHistory = (id) => history.GET(
+    new Request("https://qa.example.test"),
+    { params: Promise.resolve({ id }) },
+  );
+  f.actor(null);
+  ok((await contactHistory(ownContactId)).status === 401);
+  f.actor("other");
+  ok((await contactHistory(ownContactId)).status === 404);
+  f.actor(customer.ownerId);
+  ok((await contactHistory(otherContactId)).status === 404);
+  const historyResult = await contactHistory(ownContactId);
+  ok(historyResult.status === 200);
+  const data = await historyResult.json();
+  ok(data.optedOut && data.messages.length === 1 && data.messages[0].kind === "stop");
+  f.actor(owner);
+  db.rpc = originalRpc;
+  process.env.MANAGED_SMS_PILOT_ENABLED = "true";
+  process.env.ALLOW_LIVE_OUTBOUND = "true";
+  delete process.env.CUSTOMER_CARE_833_WEBHOOKS_ENABLED;
+  delete process.env.CUSTOMER_CARE_833_ACCOUNT_SID;
+  delete process.env.APP_BASE_URL;
+  f.tables.isv_sms_assignments = [{ ...assignment, from_number: customer.number }];
+  await assert.rejects(() => service.prepareSms(req), /reserved for Customer Care/);
+  f.tables.isv_sms_assignments = [assignment];
   // Real provider-read verifier, mocked responses only; no provisioning endpoints.
   const verification = f.load("lib/messaging/isv/verify-assignment.ts");
   Object.assign(assignment, {
