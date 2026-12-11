@@ -165,7 +165,7 @@ const { fixture } = require("./campaign-audit/harness.cjs");
       )
     ).status === 400,
   );
-  process.env.CUSTOMER_CARE_833_ACCOUNT_SID="AC"+"b".repeat(32);
+  process.env.CUSTOMER_CARE_833_ACCOUNT_SID="AC"+"c".repeat(32);
   const customer = f.load("lib/messaging/isv/customer-care.ts").customerCareSender;
   const inbound = f.load("app/api/webhooks/twilio/customer-care/route.ts");
   const delivery = f.load("app/api/webhooks/twilio/customer-care/delivery/route.ts");
