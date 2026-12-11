@@ -48,7 +48,7 @@ function sql(input) {
 }
 (async () => {
   await sql(
-    "create role anon;create role authenticated;create role service_role bypassrls;grant usage on schema public to service_role;create table contacts(id uuid primary key,owner_id text,phone text,dnc boolean default false,opt_out_requested boolean default false);grant select on contacts to service_role;",
+    "create role anon;create role authenticated;create role service_role bypassrls;grant usage on schema public to service_role;create table contacts(id uuid primary key,owner_id text,first_name text not null default 'SYNTHETIC',phone text,dnc boolean default false,opt_out_requested boolean default false);grant select on contacts to service_role;",
   );
   await sql(
     fs.readFileSync(
@@ -71,6 +71,8 @@ function sql(input) {
     "t",
   );
   await sql(migration);
+  await sql(fs.readFileSync(path.join(__dirname,"../../docs/sms-owner-readiness/proposed/owner_tollfree_compatibility.sql"),"utf8"));
+  await sql(fs.readFileSync(path.join(__dirname,"../../docs/sms-owner-readiness/proposed/owner_sms_purpose_claim.sql"),"utf8"));
   const business = "00000000-0000-4000-8000-000000000001",
     assignment = "00000000-0000-4000-8000-000000000002",
     contact = "00000000-0000-4000-8000-000000000003",
@@ -92,6 +94,19 @@ function sql(input) {
     sql(claim("concurrent")),
   ]);
   assert.deepEqual(duplicate.sort(), ["f", "t"]);
+  const purposeClaim=(purpose,key,requestedOwner='A')=>`set role service_role;select isv_claim_sms_purpose('${requestedOwner}','${assignment}','${contact}','${phone}','${key}','hash','${purpose}');`;
+  assert.equal(await sql(purposeClaim('unclassified','bad-purpose')),'f');
+  assert.equal(await sql(purposeClaim('service','wrong-purpose')),'f');
+  await sql(`update isv_sms_assignments set approved_purpose='service' where owner_id='A' and id='${assignment}';
+    insert into isv_sms_consent(owner_id,business_id,contact_id,campaign_sid,phone,purpose,status,source,disclosure_version,proof_reference,captured_at)
+    values('A','${business}','${contact}','CMsynthetic','${phone}','service','granted','synthetic','v1','synthetic',now());`);
+  assert.equal(await sql(purposeClaim('marketing','no-marketing')),'f');
+  assert.equal(await sql(purposeClaim('service','foreign-purpose','B')),'f');
+  assert.deepEqual((await Promise.all([sql(purposeClaim('service','purpose-once')),sql(purposeClaim('service','purpose-once'))])).sort(),['f','t']);
+  for(const role of ['anon','authenticated']) {
+    assert.equal(await sql(`select has_function_privilege('${role}','public.isv_claim_sms_purpose(text,uuid,uuid,text,text,text,text)','EXECUTE');`),'f');
+  }
+  await sql(`update isv_sms_assignments set approved_purpose='followup' where owner_id='A' and id='${assignment}';`);
   // STOP commits while dispatch waits for the same lock. The waiting send must observe suppression.
   const stopper = sql(
     "begin;" + lock + stop("SMstop") + "select pg_sleep(0.5);commit;",
@@ -144,11 +159,17 @@ function sql(input) {
     }
     assert(denied);
   }
+  const tfResult=await sql(fs.readFileSync(path.join(__dirname,"owner-tollfree-fixture.sql"),"utf8"));
+  assert.equal(tfResult,"PASS|f|f|f");
+  await require("./internal-concurrency.cjs")(sql);
   console.log(
     JSON.stringify({
       result: "PASS",
       engine: "PostgreSQL multi-backend",
       assertions: [
+        "toll-free explicit-purpose claim and generic rollback denial",
+        "purpose-bound claim and duplicate prevention",
+        "purpose wrapper client denial",
         "migration rollback",
         "one concurrent claim",
         "STOP wins waiting dispatch",

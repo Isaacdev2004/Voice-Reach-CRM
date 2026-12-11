@@ -1,3 +1,6 @@
+import { internalProviderFetch } from "@/lib/billing/internal/execution";
+import { smsSegments } from "@/lib/messaging/managed-policy";
+import { internalPaidActivityIssue } from "@/lib/billing/internal/service";
 import { prepareSms, finishSms } from "@/lib/messaging/isv/service";
 import { authorizeLiveOutbound } from "./send-authorization";
 import { approvedTransportIssues } from "./assistant-message";
@@ -18,6 +21,7 @@ export const twilioProvider: ProviderAdapter = {
   channels: ["sms", "voicemail"],
 
   async send(request: SendRequest): Promise<SendResult> {
+    if(request.ownerId&&process.env.INTERNAL_ACCOUNT_PAID_EXECUTION_ENABLED!=="true"){const issue=await internalPaidActivityIssue(request.ownerId);if(issue)return {ok:false,status:"blocked",error:issue};}
     const approvalIssues = approvedTransportIssues(request, "twilio");
     if (approvalIssues.length)
       return { ok: false, status: "blocked", error: approvalIssues.join(" ") };
@@ -44,9 +48,9 @@ export const twilioProvider: ProviderAdapter = {
       const params = new URLSearchParams({
         To: to,
         From: assignment.from_number,
-        MessagingServiceSid: assignment.messaging_service_sid!,
         Body: request.body ?? "",
       });
+      if (assignment.messaging_service_sid) params.set("MessagingServiceSid", assignment.messaging_service_sid);
       if (
         process.env.DELIVERY_EVIDENCE_ENABLED === "true" &&
         process.env.APP_BASE_URL
@@ -60,7 +64,7 @@ export const twilioProvider: ProviderAdapter = {
         params.append("MediaUrl", mediaUrl);
       }
       try {
-        const res = await fetch(
+        const res = await internalProviderFetch(
           `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
           {
             method: "POST",
@@ -72,6 +76,7 @@ export const twilioProvider: ProviderAdapter = {
             },
             body: params.toString(),
           },
+          {ownerId:request.ownerId,operationKey:request.idempotencyKey,kind:"sms",units:smsSegments(request.body??""),contract:"twilio:sms-segment-no-mms-v1"},
         );
         const raw = await res.json().catch(() => ({}));
         const providerMessageId =
