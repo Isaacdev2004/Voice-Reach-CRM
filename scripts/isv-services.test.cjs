@@ -165,6 +165,7 @@ const { fixture } = require("./campaign-audit/harness.cjs");
       )
     ).status === 400,
   );
+  process.env.CUSTOMER_CARE_833_ACCOUNT_SID="AC"+"b".repeat(32);
   const customer = f.load("lib/messaging/isv/customer-care.ts").customerCareSender;
   const inbound = f.load("app/api/webhooks/twilio/customer-care/route.ts");
   const delivery = f.load("app/api/webhooks/twilio/customer-care/delivery/route.ts");
@@ -179,7 +180,7 @@ const { fixture } = require("./campaign-audit/harness.cjs");
       body: new URLSearchParams(payload),
     });
   };
-  const careFields = { ...fields, To: customer.number, Body: "Unsubscribe", OptOutType: "STOP" };
+  const careFields = { ...fields, AccountSid: customer.accountSid, To: customer.number, Body: "Unsubscribe", OptOutType: "STOP" };
   const originalRpc = db.rpc;
   let scopedReceipts = 0;
   db.rpc = async (name, params) => {
@@ -195,17 +196,17 @@ const { fixture } = require("./campaign-audit/harness.cjs");
   ok((await inbound.POST(makeCallback(inboundUrl, careFields))).status === 503);
   process.env.VERCEL_ENV = "preview";
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://jojgdfpmaxvbhobjrsbm.supabase.co";
-  process.env.CUSTOMER_CARE_833_ACCOUNT_SID = account;
+  process.env.CUSTOMER_CARE_833_ACCOUNT_SID = customer.accountSid;
   process.env.CUSTOMER_CARE_833_WEBHOOKS_ENABLED = "true";
   process.env.APP_BASE_URL = "https://qa.example.test";
   process.env.MANAGED_SMS_PILOT_ENABLED = "false";
   process.env.ALLOW_LIVE_OUTBOUND = "false";
-  const scopedAssignment = { ...assignment, owner_id: customer.ownerId, from_number: customer.number };
+  const scopedAssignment = { ...assignment, phone_sid:customer.phoneSid, messaging_service_sid:null, account_sid:customer.accountSid, owner_id: customer.ownerId, from_number: customer.number };
   f.tables.isv_sms_assignments = [{ ...scopedAssignment, owner_id: "other" }];
   f.tables.isv_provider_credentials.push({
     owner_id: customer.ownerId,
-    account_sid: account,
-    envelope: crypto.sealCredential("synthetic-token", { owner: customer.ownerId, accountSid: account }, "test", key),
+    account_sid: customer.accountSid,
+    envelope: crypto.sealCredential("synthetic-token", { owner: customer.ownerId, accountSid: customer.accountSid }, "test", key),
   });
   ok((await inbound.POST(makeCallback(inboundUrl, careFields))).status === 403);
   f.tables.isv_sms_assignments = [scopedAssignment];
@@ -213,8 +214,10 @@ const { fixture } = require("./campaign-audit/harness.cjs");
   ok((await inbound.POST(makeCallback(inboundUrl, fields))).status === 403);
   ok((await inbound.POST(makeCallback(inboundUrl, careFields, "wrong-token"))).status === 403);
   ok(scopedReceipts === 0);
+  scopedAssignment.phone_sid="PN"+"1".repeat(32);ok((await inbound.POST(makeCallback(inboundUrl,careFields))).status===403);scopedAssignment.phone_sid=customer.phoneSid;
+  scopedAssignment.messaging_service_sid="MG"+"1".repeat(32);ok((await inbound.POST(makeCallback(inboundUrl,careFields))).status===403);scopedAssignment.messaging_service_sid=null;
   ok((await inbound.POST(makeCallback(inboundUrl, careFields))).status === 200);
-  const deliveryFields = { AccountSid: account, MessageSid: careFields.MessageSid, From: customer.number, MessageStatus: "delivered" };
+  const deliveryFields = { AccountSid: customer.accountSid, MessageSid: careFields.MessageSid, From: customer.number, MessageStatus: "delivered" };
   ok((await delivery.POST(makeCallback(inboundUrl + "/delivery", deliveryFields, "wrong-token"))).status === 403);
   ok((await delivery.POST(makeCallback(inboundUrl + "/delivery", { ...deliveryFields, From: fields.To }))).status === 403);
   ok((await delivery.POST(makeCallback(inboundUrl + "/delivery", deliveryFields))).status === 204);
@@ -231,7 +234,7 @@ const { fixture } = require("./campaign-audit/harness.cjs");
     owner_id: customer.ownerId,
     assignment_id: assignment.id,
     message_sid: careFields.MessageSid,
-    account_sid: account,
+    account_sid: customer.accountSid,
     body: careFields.Body,
     kind: "stop",
   };
@@ -261,8 +264,8 @@ const { fixture } = require("./campaign-audit/harness.cjs");
   }];
   f.tables.communication_suppressions = [];
   f.tables.isv_sms_assignments = [Object.assign(scopedAssignment, {
-    business_id: f.id(51), phone_sid: "PN" + "a".repeat(32),
-    messaging_service_sid: "MG" + "a".repeat(32), registration_kind: "toll_free",
+    business_id: f.id(51), phone_sid: customer.phoneSid,
+    messaging_service_sid: null, registration_kind: "toll_free",
     tollfree_verification_sid: "HH778d7e5e2b869c6212035c6ac543808c",
     approved_purpose: "service", registration_status: "approved",
     number_associated: true, messaging_enabled: true, verification_source: "twilio_api",
@@ -279,7 +282,7 @@ const { fixture } = require("./campaign-audit/harness.cjs");
     owner_id: customer.ownerId, assignment_id: scopedAssignment.id, enabled: true,
     expires_at: new Date(Date.now() + 86400000).toISOString(),
     opening_month: new Date().toISOString().slice(0, 7) + "-01",
-    account_sid: account, phone_sid: scopedAssignment.phone_sid, service_sid: scopedAssignment.messaging_service_sid,
+    account_sid: customer.accountSid, phone_sid: scopedAssignment.phone_sid, service_sid: scopedAssignment.messaging_service_sid,
   }];
   const context = { purpose: "appointment_reminder", contextId: appointment };
   const postHistory = (payload, origin = process.env.APP_BASE_URL) => history.POST(
@@ -313,9 +316,9 @@ const { fixture } = require("./campaign-audit/harness.cjs");
   let allowReservation = false;
   global.fetch = async (target, init) => {
     // Reject every actual network request from the fixture.
-    ok(target === `https://api.twilio.com/2010-04-01/Accounts/${account}/Messages.json`);
+    ok(target === `https://api.twilio.com/2010-04-01/Accounts/${customer.accountSid}/Messages.json`);
     ok(init.method === "POST" && init.body.get("From") === customer.number
-      && init.body.get("To") === careFields.From && !init.body.has("MediaUrl"));
+      && init.body.get("To") === careFields.From && !init.body.has("MediaUrl") && !init.body.has("MessagingServiceSid"));
     outboundCalls++;
     return Response.json({ sid: "SM" + "9".repeat(32) });
   };

@@ -345,14 +345,15 @@ const { PGlite } = require(
     Array.from({ length: 20 }, (_, n) => claim("queued-" + n)),
   );
   ok(responses.every((r) => !r[0].ok));
+  await db.exec(fs.readFileSync(path.join(__dirname, "../docs/sms-customer-care/00_tollfree_compatibility.sql"), "utf8"));
   await db.exec(fs.readFileSync(path.join(__dirname, "../docs/sms-customer-care/833-schema.proposed.sql"), "utf8"));
   const careOwner = "user_3K3RSKGuUrGj35waMWovWke7S9K";
-  const careAccount = "AC" + "b".repeat(32);
-  const carePhoneSid = "PN" + "b".repeat(32);
-  const careService = "MG" + "b".repeat(32);
+  const careAccount = "AC"+"b".repeat(32);
+  const carePhoneSid = "PN38f7779bb9d566b26a53380074699028";
+  const careService = null;
   const verification = "HH778d7e5e2b869c6212035c6ac543808c";
   await q("insert into contacts(id,owner_id,phone) values($1,$2,$3)", [id(121), careOwner, phone]);
-  await q("insert into isv_sending_businesses(id,owner_id,legal_name,website,responsible_party,verified_at) values($1,$2,'QA','https://example.test','agent',now())", [id(122), careOwner]);
+  await q("insert into isv_sending_businesses(id,owner_id,legal_name,website,responsible_party,verified_at) values($1,$2,'Kikzeny Cartagena LLC','https://example.test','agent',now())", [id(122), careOwner]);
   await q("insert into isv_provider_credentials(owner_id,account_sid,envelope) values($1,$2,$3)", [careOwner, careAccount, envelope]);
   await q(`insert into isv_sms_assignments(id,owner_id,business_id,account_sid,phone_sid,messaging_service_sid,from_number,approved_purpose,registration_status,number_associated,verified_at,provider_evidence_reference,messaging_enabled,verification_source,registration_kind,tollfree_verification_sid)
     values($1,$2,$3,$4,$5,$6,'+18339977884','service','approved',true,now(),'synthetic',true,'twilio_api','toll_free',$7)`,
@@ -368,6 +369,12 @@ const { PGlite } = require(
   await q(`insert into isv_sms_consent(owner_id,business_id,contact_id,tollfree_verification_sid,phone,purpose,status,source,disclosure_version,proof_reference,captured_at)
     values($1,$2,$3,$4,$5,'service','granted','verified_customer_care_confirmation','v1','synthetic evidence',now())`,
     [careOwner,id(122),id(121),verification,phone]);
+  await q("update customer_care_sms_policy set test_only=true,test_total_micros=15000,test_contact_id=$1,test_operation_key=$2,test_payload_hash='hash' where owner_id=$3",[id(121),'care:'+'b'.repeat(64),careOwner]);
+  ok(!await careReserve('a'));
+  await q("update customer_care_sms_policy set test_operation_key=$1,test_payload_hash='different' where owner_id=$2",['care:'+'a'.repeat(64),careOwner]);ok(!await careReserve('a'));
+  await db.exec('begin');await q("update customer_care_sms_policy set test_operation_key=$1,test_payload_hash='hash' where owner_id=$2",['care:'+'a'.repeat(64),careOwner]);
+  ok(await careReserve('a'));ok((await q("select reserved_micros::int n from customer_care_sms_messages where owner_id=$1",[careOwner]))[0].n===15000);await db.exec('rollback');
+  await q("update customer_care_sms_policy set test_only=false where owner_id=$1",[careOwner]);
   await db.exec("set role authenticated");
   let clientDenied = false;
   try { await careReserve("a"); } catch { clientDenied = true; }
@@ -383,10 +390,31 @@ const { PGlite } = require(
   ok(await careReserve("b"));
   ok(!await careReserve("c"));
   await q("select isv_receive_sms($1,$2,'SM-care-stop','hash',$3,'STOP','stop',null)", [careOwner,id(123),phone]);
+  await q("select isv_receive_sms($1,$2,'SM-care-start','hash',$3,'START','reply',null)",[careOwner,id(123),phone]);
+  ok((await q("select count(*)::int n from isv_sms_suppressions where owner_id=$1 and phone=$2",[careOwner,phone]))[0].n===1);
+  ok(!await careReserve('after-start'));
   await db.exec("reset role");
   await q("update customer_care_sms_policy set cents_cap=4 where owner_id=$1", [careOwner]);
   ok(!await careReserve("c"));
   ok((await q("select count(*)::int as n from customer_care_sms_messages"))[0].n===2);
+  // Operational service evidence: no public preference or arbitrary contact consent becomes a grant.
+  await db.exec("reset role");
+  const careContact=id(125),carePhone='+14075550125',receipt=id(130);
+  await q("insert into contacts(id,owner_id,phone) values($1,$2,$3)",[careContact,careOwner,carePhone]);
+  await q("update isv_sms_assignments set verification_source='twilio_console_review' where owner_id=$1",[careOwner]);
+  const evidence={phone:carePhone,service:true,marketing:false,verificationSid:verification,capturedAt:new Date(Date.now()-60000).toISOString(),permissionProof:'SYNTHETIC recorded opt-in',phoneControlEvidence:'SYNTHETIC phone evidence',confirmationEvidence:'SYNTHETIC existing confirmation',disclosureVersion:'v1'};
+  await q("insert into audit_logs(id,owner_id,entity_id,entity_type,action,metadata) values($1,$2,$3,'customer_care_consent','CUSTOMER_CARE_EVIDENCE_RECORDED',$4)",[receipt,careOwner,careContact,evidence]);
+  const review=(actor=careOwner,decision='approve',ref='SYNTHETIC reviewed evidence')=>q('select customer_care_consent_review($1,$2,$3,$4,$5) ok',[actor,careContact,receipt,decision,ref]);
+  await db.exec('set role service_role');ok((await review())[0].ok);ok(!(await review())[0].ok);
+  await assert.rejects(()=>review(careOwner,'approve','Different proof'),/CARE_REVIEW_CONFLICT/);checks++;
+  await assert.rejects(()=>review('ordinary'),/CARE_REVIEW_INVALID/);checks++;
+  await db.exec('reset role');await q("update contacts set phone='+14075550126' where id=$1",[careContact]);await db.exec('set role service_role');
+  ok((await review(careOwner,'revoke'))[0].ok);
+  await assert.rejects(()=>review(careOwner,'approve','SYNTHETIC reviewed evidence'),/CARE_CONTACT_CHANGED|CARE_EVIDENCE_OR_SUPPRESSION_HOLD/);checks++;
+  ok((await q("select count(*)::int n from isv_sms_suppressions where owner_id=$1 and phone=$2",[careOwner,carePhone]))[0].n===1);
+  await db.exec('reset role');await assert.rejects(()=>q("update audit_logs set metadata='{}' where id=$1",[receipt]),/CARE_EVIDENCE_IMMUTABLE/);checks++;
+  await assert.rejects(()=>q("delete from audit_logs where id=$1",[receipt]),/CARE_EVIDENCE_IMMUTABLE/);checks++;
+  for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>review(),/permission denied/);checks++;await db.exec('reset role');}
   await db.close();
   console.log(
     JSON.stringify({

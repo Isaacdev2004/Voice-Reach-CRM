@@ -44,11 +44,11 @@ export async function managedDeliveryWebhook(request: Request, scope?: "customer
     if (scope && (raw.AccountSid !== accountScope || normalizeE164(raw.From || "") !== customerCareSender.number)) return new Response(null, { status: 403 });
     const assignment = db
       .from("isv_sms_assignments")
-      .select("owner_id,id")
+      .select("owner_id,id,phone_sid,messaging_service_sid")
       .eq("account_sid", raw.AccountSid)
       .eq("active", true);
     const a = await (scope ? assignment.eq("owner_id", customerCareSender.ownerId).eq("from_number", customerCareSender.number) : assignment).maybeSingle();
-    if (a.error || !a.data) return new Response(null, { status: 403 });
+    if (a.error || !a.data || (scope && (a.data.phone_sid!==customerCareSender.phoneSid || a.data.messaging_service_sid!==null))) return new Response(null, { status: 403 });
     const token = await resolveCredential(a.data.owner_id, raw.AccountSid);
     if (
       !validateTwilioSignature(

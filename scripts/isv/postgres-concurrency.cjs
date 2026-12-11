@@ -77,7 +77,7 @@ function sql(input) {
     account = "AC" + "a".repeat(32),
     phone = "+14075550100";
   await sql(`insert into contacts(id,owner_id,phone,dnc,opt_out_requested) values('${contact}','A','${phone}',false,false);
- insert into isv_sending_businesses(id,owner_id,legal_name,website,responsible_party,verified_at) values('${business}','A','Synthetic CI','https://example.test','agent',now());
+ insert into isv_sending_businesses(id,owner_id,legal_name,website,responsible_party,verified_at) values('${business}','A','Kikzeny Cartagena LLC','https://example.test','agent',now());
  insert into isv_provider_credentials values('A','${account}','{"version":1,"keyId":"test","iv":"test","tag":"test","ciphertext":"test"}',1,now());
  insert into isv_sms_assignments(id,owner_id,business_id,account_sid,brand_sid,campaign_sid,messaging_service_sid,from_number,approved_purpose,registration_status,number_associated,verified_at,provider_evidence_reference,messaging_enabled,verification_source) values('${assignment}','A','${business}','${account}','BNsynthetic','CMsynthetic','MGsynthetic','+14075550199','followup','approved',true,now(),'synthetic',true,'twilio_api');
  insert into isv_sms_consent(owner_id,business_id,contact_id,campaign_sid,phone,purpose,status,source,disclosure_version,proof_reference,captured_at) values('A','${business}','${contact}','CMsynthetic','${phone}','followup','granted','synthetic','v1','synthetic',now());`);
@@ -144,13 +144,13 @@ function sql(input) {
     }
     assert(denied);
   }
+  await sql(fs.readFileSync(path.join(__dirname, "../../docs/sms-customer-care/00_tollfree_compatibility.sql"), "utf8"));
   await sql(fs.readFileSync(path.join(__dirname, "../../docs/sms-customer-care/833-schema.proposed.sql"), "utf8"));
   const careOwner = "user_3K3RSKGuUrGj35waMWovWke7S9K";
   const careBusiness = "00000000-0000-4000-8000-000000000021";
   const careAssignment = "00000000-0000-4000-8000-000000000022";
-  const careAccount = "AC" + "b".repeat(32);
-  const phoneSid = "PN" + "b".repeat(32);
-  const serviceSid = "MG" + "b".repeat(32);
+  const careAccount = "AC"+"b".repeat(32);
+  const phoneSid = "PN38f7779bb9d566b26a53380074699028";
   const verification = "HH778d7e5e2b869c6212035c6ac543808c";
   const contacts = [23, 24].map((n) => ({
     id: "00000000-0000-4000-8000-0000000000" + n,
@@ -158,12 +158,12 @@ function sql(input) {
   }));
   await sql(`
     insert into isv_sending_businesses(id,owner_id,legal_name,website,responsible_party,verified_at)
-      values('${careBusiness}','${careOwner}','Synthetic CI','https://example.test','agent',now());
+      values('${careBusiness}','${careOwner}','Kikzeny Cartagena LLC','https://example.test','agent',now());
     insert into isv_provider_credentials select '${careOwner}','${careAccount}',envelope,revision,updated_at
       from isv_provider_credentials where owner_id='A';
     insert into isv_sms_assignments(id,owner_id,business_id,account_sid,phone_sid,messaging_service_sid,from_number,approved_purpose,registration_status,number_associated,verified_at,provider_evidence_reference,messaging_enabled,verification_source,registration_kind,tollfree_verification_sid)
-      values('${careAssignment}','${careOwner}','${careBusiness}','${careAccount}','${phoneSid}','${serviceSid}','+18339977884','service','approved',true,now(),'synthetic',true,'twilio_api','toll_free','${verification}');
-    insert into customer_care_sms_policy values('${careOwner}','${careAssignment}','${careAccount}','${phoneSid}','${serviceSid}',
+      values('${careAssignment}','${careOwner}','${careBusiness}','${careAccount}','${phoneSid}',null,'+18339977884','service','approved',true,now(),'synthetic',true,'twilio_api','toll_free','${verification}');
+    insert into customer_care_sms_policy(owner_id,assignment_id,account_sid,phone_sid,service_sid,enabled,expires_at,evidence_reference,cents_cap,opening_micros,opening_month,segment_micros) values('${careOwner}','${careAssignment}','${careAccount}','${phoneSid}',null,
       true,now()+interval '1 day','synthetic',1,0,date_trunc('month',now() at time zone 'UTC')::date,10000);
     ${contacts.map((row) => `
       insert into contacts(id,owner_id,phone) values('${row.id}','${careOwner}','${row.phone}');
@@ -174,7 +174,7 @@ function sql(input) {
   const spendRace = await Promise.all(contacts.map((row, index) => sql(`
     set role service_role;
     select customer_care_sms_reserve('${careOwner}','${careAssignment}','${row.id}','${row.phone}',
-      'care:${String(index).repeat(64)}','hash','Synthetic appointment',1,'${careAccount}','${phoneSid}','${serviceSid}');
+      'care:${String(index).repeat(64)}','hash','Synthetic appointment',1,'${careAccount}','${phoneSid}',null);
   `)));
   assert.deepEqual(spendRace.sort(), ["f", "t"]);
   assert.equal(await sql("select sum(reserved_micros) from customer_care_sms_messages;"), "10000");

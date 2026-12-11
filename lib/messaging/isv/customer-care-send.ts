@@ -10,7 +10,7 @@ import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { customerCareSender, inboundCustomerCareAccount } from "./customer-care";
 import { finishSms, resolveCredential } from "./service";
 
-const verification = "HH778d7e5e2b869c6212035c6ac543808c";
+const verification = customerCareSender.verificationSid;
 type Context = OwnerServiceContext & { ownerId: string; contactId: string };
 
 export async function customerCareReview(input: Context) {
@@ -47,15 +47,15 @@ export async function customerCareReview(input: Context) {
   else if (assignment.error || !sender || sender.account_sid !== inboundCustomerCareAccount() ||
       sender.registration_kind !== "toll_free" || sender.tollfree_verification_sid !== verification ||
       sender.approved_purpose !== "service" || sender.registration_status !== "approved" ||
-      !sender.number_associated || !sender.messaging_enabled || sender.verification_source !== "twilio_api" ||
-      !/^PN[0-9a-f]{32}$/i.test(sender.phone_sid ?? "") ||
-      !/^MG[0-9a-f]{32}$/i.test(sender.messaging_service_sid ?? "") ||
+      !sender.number_associated || !sender.messaging_enabled || !["twilio_api","twilio_console_review"].includes(sender.verification_source) ||
+      sender.phone_sid !== customerCareSender.phoneSid ||
+      sender.messaging_service_sid !== null ||
       !(Date.parse(sender.verified_at) <= Date.now() && Date.parse(sender.verified_at) >= Date.now() - 86400000) ||
       segments < 1 || segments > 3)
     issue = "The Customer Care sender or message is awaiting verification.";
   else {
     const [policy, consent, suppressed, managedSuppression, existing, settings, sharedHold] = await Promise.all([
-      db.from("customer_care_sms_policy").select("enabled,expires_at,opening_month,account_sid,phone_sid,service_sid")
+      db.from("customer_care_sms_policy").select("enabled,expires_at,opening_month,account_sid,phone_sid,service_sid,test_only,test_contact_id,test_operation_key,test_payload_hash,test_total_micros")
         .eq("owner_id", input.ownerId).eq("assignment_id", sender.id).maybeSingle(),
       db.from("isv_sms_consent").select("status,source,proof_reference,disclosure_version,captured_at")
         .eq("owner_id", input.ownerId).eq("business_id", sender.business_id).eq("contact_id", input.contactId)
@@ -80,7 +80,8 @@ export async function customerCareReview(input: Context) {
     else if (policy.error || !policy.data?.enabled || !(Date.parse(policy.data.expires_at) > Date.now()) ||
         policy.data.opening_month !== new Date().toISOString().slice(0, 7) + "-01" ||
         policy.data.account_sid !== sender.account_sid || policy.data.phone_sid !== sender.phone_sid ||
-        policy.data.service_sid !== sender.messaging_service_sid)
+        policy.data.service_sid !== sender.messaging_service_sid ||
+        (policy.data.test_only && (policy.data.test_contact_id!==input.contactId || policy.data.test_operation_key!==operation || policy.data.test_payload_hash!==hash || !policy.data.test_total_micros)))
       issue = "Customer Care spending authorization is unavailable.";
     else if (existing.error || existing.data) issue = "This service message is already recorded or awaiting reconciliation.";
     else if (!settings.profile.timezone || isInQuietHours({
@@ -131,7 +132,7 @@ export async function submitCustomerCare(input: Context, token: string) {
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: new URLSearchParams({
-        To: recipient, From: customerCareSender.number, MessagingServiceSid: sender.messaging_service_sid!,
+        To: recipient, From: customerCareSender.number,
         Body: body, StatusCallback: `${process.env.APP_BASE_URL!.replace(/\/$/, "")}/api/webhooks/twilio/customer-care/delivery`,
       }),
     });

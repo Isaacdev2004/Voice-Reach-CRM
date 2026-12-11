@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CustomerCareConsent } from "./customer-care-consent";
 import { LuxuryCard } from "@/components/crm/luxury-card";
 
 const labels = {
@@ -98,6 +99,7 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
   return (
     <LuxuryCard>
       <h2>Customer Care SMS</h2>
+      {history && <CustomerCareConsent contactId={contactId}/> }
       {notice && <p role="status">{notice}</p>}
       {history && (
         <>

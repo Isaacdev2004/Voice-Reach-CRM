@@ -46,7 +46,7 @@ export async function managedSmsWebhook(request: Request, scope?: "customer-care
     // Untrusted routing hints only select a verification key; no mutation occurs before signature validation.
     const assignment = db
       .from("isv_sms_assignments")
-      .select("id,owner_id,account_sid,from_number")
+      .select("id,owner_id,account_sid,from_number,phone_sid,messaging_service_sid")
       .eq("account_sid", account)
       .eq("from_number", to)
       .eq("active", true);
@@ -54,7 +54,7 @@ export async function managedSmsWebhook(request: Request, scope?: "customer-care
     if (result.error)
       return new Response("Routing unavailable", { status: 503 });
     const a = result.data;
-    if (!a) return new Response("Unknown sender", { status: 403 });
+    if (!a || (scope && (a.phone_sid!==customerCareSender.phoneSid || a.messaging_service_sid!==null))) return new Response("Unknown sender", { status: 403 });
     const token = await resolveCredential(a.owner_id, account);
     if (
       !validateTwilioSignature(
