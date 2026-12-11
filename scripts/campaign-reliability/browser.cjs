@@ -383,50 +383,30 @@ const esbuild = require("esbuild");
         ),
       ),
     );
-    await page.getByRole("button", { name: "Edit copy", exact: true }).click();
-    await page
-      .getByRole("dialog")
-      .locator("textarea")
-      .fill("Modal typing is saved before Done");
-    await page.waitForFunction(() =>
-      Object.values(JSON.parse(localStorage.getItem("qa-server"))).some((x) =>
-        x.snapshot.steps.some(
-          (s) => s.description === "Modal typing is saved before Done",
-        ),
+    const firstStep = page.locator(".campaign-journey > li").first();
+    await firstStep.locator("summary").click();
+    await firstStep.getByRole("button", { name: "Edit message", exact: true }).click();
+    await firstStep.locator("textarea").fill("Unconfirmed text must remain local");
+    await firstStep.getByRole("button", { name: "Cancel", exact: true }).click();
+    ok(await page.evaluate(() =>
+      !Object.values(JSON.parse(localStorage.getItem("qa-server"))).some((item) =>
+        item.snapshot.steps.some(step => step.description.includes("Unconfirmed text must remain local")),
       ),
-    );
-    await page
-      .getByRole("dialog")
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "qa.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from("test"),
-      });
-    await page
-      .getByRole("dialog")
-      .locator("textarea")
-      .fill("Typing during upload must survive");
+    ));
+    await firstStep.getByRole("button", { name: "Edit message", exact: true }).click();
+    await firstStep.locator("input[type=file]").setInputFiles({
+      name: "qa.txt", mimeType: "text/plain", buffer: Buffer.from("test"),
+    });
+    await firstStep.locator("textarea").fill("Typing during upload must survive");
+    await firstStep.getByRole("button", { name: "Save Changes", exact: true }).click();
     await page.waitForFunction(() =>
-      Object.values(JSON.parse(localStorage.getItem("qa-server"))).some((x) =>
-        x.snapshot.steps.some(
-          (s) =>
-            s.description === "Typing during upload must survive" &&
-            s.attachments?.length === 1,
+      Object.values(JSON.parse(localStorage.getItem("qa-server"))).some((item) =>
+        item.snapshot.steps.some(step =>
+          step.description.includes("Typing during upload must survive") && step.attachments?.length === 1,
         ),
       ),
     );
     checks++;
-    await page.keyboard.press("Escape");
-    ok(
-      await page.evaluate(() =>
-        Object.values(JSON.parse(localStorage.getItem("qa-server"))).some((x) =>
-          x.snapshot.steps.some(
-            (s) => s.description === "Typing during upload must survive",
-          ),
-        ),
-      ),
-    );
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.screenshot({
       path: path.join(root, "docs/campaign-reliability/saved-desktop.png"),

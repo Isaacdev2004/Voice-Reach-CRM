@@ -116,6 +116,7 @@ export function EditCampaignStepModal({
   };
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (inline && uploading) return;
     if (onDraftChange) {
       emitDraft({});
       onClose();
@@ -395,7 +396,7 @@ export function EditCampaignStepModal({
         {inline && (
           <div className="campaign-studio-actions">
             <button type="button" onClick={onClose}>Cancel</button>
-            <button type="submit" className="campaign-studio-primary">Save Changes</button>
+            <button type="submit" className="campaign-studio-primary" disabled={uploading}>Save Changes</button>
           </div>
         )}
       </form>

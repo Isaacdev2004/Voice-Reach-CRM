@@ -11,7 +11,6 @@ import { AddCampaignStepModal } from "@/components/crm/add-campaign-step-modal";
 import { ChangeStepVoiceModal } from "@/components/crm/change-step-voice-modal";
 import { EditCampaignStepModal } from "@/components/crm/edit-campaign-step-modal";
 import { ActivateCampaignModal } from "@/components/crm/activate-campaign-modal";
-import { CampaignEditorStrip } from "@/components/crm/campaign-editor-strip";
 import "@/components/campaigns/campaign-studio.css";
 import { LuxuryCard } from "@/components/crm/luxury-card";
 import { Icon } from "@/components/ui/icon";
@@ -784,7 +783,7 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
             <ol className="campaign-journey">
               {displayedSteps.map((step, index) => (
                 <li key={step.id}>
-                  <details open={editingStep?.id === step.id || undefined}>
+                  <details>
                     <summary>
                       <span className="campaign-timing">{step.dayLabel}</span>
                       <span className="campaign-step-title"><strong>{step.title}</strong><small>{step.type === "sms" ? "SMS" : step.type.replaceAll("_", " ")} · {step.timeLabel}</small></span>
@@ -845,7 +844,6 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
             )}
           </LuxuryCard>
 
-          <CampaignEditorStrip />
         </div>
 
         {previewOpen ? (
