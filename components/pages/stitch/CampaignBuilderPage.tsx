@@ -1,4 +1,5 @@
 "use client";
+import { campaignReadiness } from "@/lib/campaigns/readiness";
 import { newsletterCampaign } from "@/lib/marketing/editorial/newsletter";
 import { draftFingerprint } from "@/lib/campaigns/draft-fingerprint";
 import { useAuth } from "@clerk/nextjs";
@@ -464,6 +465,14 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
     }
   };
 
+  const review = wizard === 3
+    ? campaignReadiness(campaign.steps, null, voiceAssets.filter(asset => asset.approved).map(asset => asset.id))
+    : null;
+  const missingMessage = campaign.steps.some(step =>
+    (step.type === "email" || step.type === "sms" || step.type === "voicemail") && !step.description.trim(),
+  );
+  const reviewBlocked = missingMessage || review?.status === "Blocked";
+
   const statusBadge =
     campaignStatus === "queued"
       ? { label: "Queued", className: "bg-sage-light text-emerald-muted" }
@@ -614,9 +623,9 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
               <li key={label} aria-current={wizard === index ? "step" : undefined}>{index + 1}. {label}</li>
             )}</ol>
             <div className="cl-studio-entry">
-              {wizard > 0 && <button type="button" className="cl-button" onClick={() => setWizard(wizard - 1)}>Back</button>}
+              {wizard > 0 && <button type="button" className="cl-button" disabled={Boolean(editingStep)} onClick={() => setWizard(wizard - 1)}>Back</button>}
               <button type="button" className="cl-button" onClick={() => void handleSaveTemplate()} disabled={savingTemplate}>Save Draft</button>
-              {wizard < 3 && <button type="button" className="cl-button cl-primary" disabled={wizard === 0 ? !campaign.name.trim() : wizard === 2 ? campaign.steps.length === 0 : false} onClick={() => setWizard(wizard + 1)}>Continue</button>}
+              {wizard < 3 && <button type="button" className="cl-button cl-primary" disabled={Boolean(editingStep) || (wizard === 0 ? !campaign.name.trim() : wizard === 2 && campaign.steps.length === 0)} onClick={() => setWizard(wizard + 1)}>Continue</button>}
             </div>
           </section>
         )}
@@ -777,9 +786,18 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
             <h2>Review campaign</h2><p>{campaign.name}</p>
             <p>{campaign.steps.length} touchpoints · {durationDays} days · {[...new Set(campaign.steps.map(step => step.type.replaceAll("_", " ")))].join(", ")}</p>
             <p>{wizardAudience?.enrollAllEligible ? "All eligible contacts" : wizardAudience?.category ? `Eligible contacts in ${wizardAudience.category}` : wizardAudience?.contactIds?.length ? `${wizardAudience.contactIds.length} selected contacts` : "Choose an audience before activation."}</p>
-            <p>Review personalization, recording assignments, and contact eligibility before confirming activation.</p>
+            <h3 className="campaign-review-heading">Readiness checklist</h3>
+            {missingMessage && <p role="status">Add message copy to each outreach touchpoint before activating.</p>}
+            <ul className="campaign-review-list">
+              {review?.checks.map((check, index) => (
+                <li key={`${check.label}-${index}`} data-status={check.status}>
+                  <div><strong>{check.label}</strong><span>{check.status}</span></div>
+                  <p>{check.action}</p>
+                </li>
+              ))}
+            </ul>
             <button type="button" className="cl-button" onClick={() => setPreviewOpen(true)}>Preview personalized messages</button>
-            <button type="button" className="cl-button cl-primary" onClick={() => setActivateOpen(true)} disabled={!campaign.steps.length || activating || campaignStatus === "queued"}>Review &amp; activate</button>
+            <button type="button" className="cl-button cl-primary" onClick={() => setActivateOpen(true)} disabled={!campaign.steps.length || activating || campaignStatus === "queued" || reviewBlocked}>Review &amp; activate</button>
           </section>
         )}
         {(wizard === null || wizard === 2) &&
@@ -834,7 +852,7 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
                         <>
                           <p className="campaign-step-copy">{step.description}</p>
                           <div className="campaign-studio-actions">
-                            <button type="button" onClick={() => setEditingStep(step)}>Edit message</button>
+                            <button type="button" disabled={Boolean(editingStep)} onClick={() => setEditingStep(step)}>Edit message</button>
                             {step.type === "voicemail" && <button type="button" onClick={() => setVoiceStep(step)}>{step.voiceAssetId ? "Change recording" : "Assign recording"}</button>}
                             <button type="button" onClick={() => handleAddStep({ ...step, id: crypto.randomUUID(), status: "draft" })}>Duplicate</button>
                             <button type="button" disabled={index === 0} onClick={() => moveDraftStep(step.id, -1)}>Move earlier in list</button>

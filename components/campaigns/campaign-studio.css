@@ -644,3 +644,26 @@
 .campaign-creation-guide [aria-current="step"] { color: #173d2b; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .campaign-creation-guide h2 { font: 400 28px var(--font-serif, Georgia, serif); }
 .campaign-creation-guide p { margin-block: 8px; }
+
+.campaign-review-heading {
+  margin-block-start: 18px;
+  font: 400 23px var(--font-serif, Georgia, serif);
+}
+.campaign-review-list {
+  display: grid;
+  gap: 7px;
+  max-width: 760px;
+  padding: 0;
+  margin-block: 10px 14px;
+  list-style: none;
+}
+.campaign-review-list li {
+  padding: 8px 12px;
+  border: 1px solid #e7ddcf;
+  border-radius: 7px;
+  background: #f8f5ef;
+}
+.campaign-review-list li > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 12px; }
+.campaign-review-list li span { color: #635343; font-size: 13px; }
+.campaign-review-list li[data-status="Blocked"] span { color: #8b341e; font-weight: 600; }
+.campaign-review-list li p { margin-block: 3px 0; font-size: 13px; }

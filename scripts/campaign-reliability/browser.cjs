@@ -433,6 +433,8 @@ const esbuild = require("esbuild");
     await stepDialog.getByRole("button", { name: "Add to sequence" }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("heading", { name: "Review campaign" }).waitFor();
+    await page.getByRole("heading", { name: "Readiness checklist" }).waitFor();
+    ok(await page.getByText("Unable to Verify", { exact: true }).count() >= 1);
     await page.getByRole("button", { name: "Review & activate" }).click();
     ok(await page.getByRole("dialog", { name: "Activate campaign" }).getByLabel(/All eligible/).isChecked());
     await page.getByRole("dialog", { name: "Activate campaign" }).getByRole("button", { name: "Cancel" }).click();
