@@ -85,6 +85,7 @@ function fixture() {
           filters.push((r) => r[k] !== v);
           return q;
         },
+        like(k, v) { filters.push(r => String(r[k] ?? "").startsWith(v.replace(/%$/, ""))); return q; },
         ilike(k,v){filters.push(r=>String(r[k]??'').replace(/\D/g,'').endsWith(String(v).replace(/\D/g,'')));return q;},
         in(k, v) {
           filters.push((r) => v.includes(k.includes("->>") ? k.split(/->>?/).reduce((value,part)=>value?.[part],r) : r[k]));

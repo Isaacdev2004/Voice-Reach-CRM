@@ -1,3 +1,4 @@
+import { customerCareSender } from "./customer-care";
 import "server-only";
 import { createHash } from "node:crypto";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
@@ -145,6 +146,8 @@ export async function prepareSms(request: SendRequest) {
     !assignment.messaging_service_sid
   )
     throw Error("An assigned sender is required.");
+  if (normalizeE164(assignment.from_number) === customerCareSender.number)
+    throw Error("This sender is reserved for Customer Care. Campaign and general SMS are unavailable.");
   if (request.from && request.from !== assignment.from_number)
     throw Error("Sender assignment mismatch.");
   if (

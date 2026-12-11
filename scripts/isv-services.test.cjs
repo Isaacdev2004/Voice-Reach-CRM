@@ -165,6 +165,209 @@ const { fixture } = require("./campaign-audit/harness.cjs");
       )
     ).status === 400,
   );
+  process.env.CUSTOMER_CARE_833_ACCOUNT_SID="AC"+"c".repeat(32);
+  const customer = f.load("lib/messaging/isv/customer-care.ts").customerCareSender;
+  const inbound = f.load("app/api/webhooks/twilio/customer-care/route.ts");
+  const delivery = f.load("app/api/webhooks/twilio/customer-care/delivery/route.ts");
+  const inboundUrl = "https://qa.example.test/api/webhooks/twilio/customer-care";
+  const makeCallback = (target, payload, token = "synthetic-token") => {
+    const signature = createHmac("sha1", token)
+      .update(target + Object.keys(payload).sort().map((key) => key + payload[key]).join(""))
+      .digest("base64");
+    return new Request(target, {
+      method: "POST",
+      headers: { "x-twilio-signature": signature },
+      body: new URLSearchParams(payload),
+    });
+  };
+  const careFields = { ...fields, AccountSid: customer.accountSid, To: customer.number, Body: "Unsubscribe", OptOutType: "STOP" };
+  const originalRpc = db.rpc;
+  let scopedReceipts = 0;
+  db.rpc = async (name, params) => {
+    ok(params.p_owner === customer.ownerId && params.p_assignment === assignment.id);
+    if (name === "isv_receive_sms") ok(params.p_kind === "stop");
+    else {
+      ok(name === "isv_record_delivery");
+      ok(params.p_status === "delivered" && params.p_sid === careFields.MessageSid);
+    }
+    scopedReceipts++;
+    return { data: true, error: null };
+  };
+  ok((await inbound.POST(makeCallback(inboundUrl, careFields))).status === 503);
+  process.env.VERCEL_ENV = "preview";
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://jojgdfpmaxvbhobjrsbm.supabase.co";
+  process.env.CUSTOMER_CARE_833_ACCOUNT_SID = customer.accountSid;
+  process.env.CUSTOMER_CARE_833_WEBHOOKS_ENABLED = "true";
+  process.env.APP_BASE_URL = "https://qa.example.test";
+  process.env.MANAGED_SMS_PILOT_ENABLED = "false";
+  process.env.ALLOW_LIVE_OUTBOUND = "false";
+  const scopedAssignment = { ...assignment, phone_sid:customer.phoneSid, messaging_service_sid:null, account_sid:customer.accountSid, owner_id: customer.ownerId, from_number: customer.number };
+  f.tables.isv_sms_assignments = [{ ...scopedAssignment, owner_id: "other" }];
+  f.tables.isv_provider_credentials.push({
+    owner_id: customer.ownerId,
+    account_sid: customer.accountSid,
+    envelope: crypto.sealCredential("synthetic-token", { owner: customer.ownerId, accountSid: customer.accountSid }, "test", key),
+  });
+  ok((await inbound.POST(makeCallback(inboundUrl, careFields))).status === 403);
+  f.tables.isv_sms_assignments = [scopedAssignment];
+  ok((await inbound.POST(makeCallback(inboundUrl, { ...careFields, AccountSid: otherAccount }))).status === 403);
+  ok((await inbound.POST(makeCallback(inboundUrl, fields))).status === 403);
+  ok((await inbound.POST(makeCallback(inboundUrl, careFields, "wrong-token"))).status === 403);
+  ok(scopedReceipts === 0);
+  scopedAssignment.phone_sid="PN"+"1".repeat(32);ok((await inbound.POST(makeCallback(inboundUrl,careFields))).status===403);scopedAssignment.phone_sid=customer.phoneSid;
+  scopedAssignment.messaging_service_sid="MG"+"1".repeat(32);ok((await inbound.POST(makeCallback(inboundUrl,careFields))).status===403);scopedAssignment.messaging_service_sid=null;
+  ok((await inbound.POST(makeCallback(inboundUrl, careFields))).status === 200);
+  const deliveryFields = { AccountSid: customer.accountSid, MessageSid: careFields.MessageSid, From: customer.number, MessageStatus: "delivered" };
+  ok((await delivery.POST(makeCallback(inboundUrl + "/delivery", deliveryFields, "wrong-token"))).status === 403);
+  ok((await delivery.POST(makeCallback(inboundUrl + "/delivery", { ...deliveryFields, From: fields.To }))).status === 403);
+  ok((await delivery.POST(makeCallback(inboundUrl + "/delivery", deliveryFields))).status === 204);
+  ok(scopedReceipts === 2);
+  const history = f.load("app/api/contacts/[id]/customer-care/route.ts");
+  const ownContactId = f.id(109);
+  const otherContactId = f.id(110);
+  f.tables.contacts.push(
+    { id: ownContactId, owner_id: customer.ownerId, phone: careFields.From },
+    { id: otherContactId, owner_id: "other", phone: careFields.From },
+  );
+  const message = {
+    contact_id: ownContactId,
+    owner_id: customer.ownerId,
+    assignment_id: assignment.id,
+    message_sid: careFields.MessageSid,
+    account_sid: customer.accountSid,
+    body: careFields.Body,
+    kind: "stop",
+  };
+  f.tables.isv_inbound_messages = [message, { ...message, owner_id: "other" }];
+  f.tables.communication_suppressions = [
+    { owner_id: customer.ownerId, phone: careFields.From, channel: "sms" },
+  ];
+  const contactHistory = (id) => history.GET(
+    new Request("https://qa.example.test"),
+    { params: Promise.resolve({ id }) },
+  );
+  f.actor(null);
+  ok((await contactHistory(ownContactId)).status === 401);
+  f.actor("other");
+  ok((await contactHistory(ownContactId)).status === 404);
+  f.actor(customer.ownerId);
+  ok((await contactHistory(otherContactId)).status === 404);
+  const historyResult = await contactHistory(ownContactId);
+  ok(historyResult.status === 200);
+  const data = await historyResult.json();
+  ok(data.optedOut && data.messages.length === 1 && data.messages[0].kind === "stop");
+  const appointment = f.id(111);
+  f.tables.calendar_events = [{
+    id: appointment, owner_id: customer.ownerId, contact_id: ownContactId,
+    starts_at: new Date(Date.now() + 86400000).toISOString(),
+    metadata: { status: "scheduled", version: 1 },
+  }];
+  f.tables.communication_suppressions = [];
+  f.tables.isv_sms_assignments = [Object.assign(scopedAssignment, {
+    business_id: f.id(51), phone_sid: customer.phoneSid,
+    messaging_service_sid: null, registration_kind: "toll_free",
+    tollfree_verification_sid: "HH778d7e5e2b869c6212035c6ac543808c",
+    approved_purpose: "service", registration_status: "approved",
+    number_associated: true, messaging_enabled: true, verification_source: "twilio_api",
+    verified_at: new Date().toISOString(),
+  })];
+  f.tables.isv_sms_consent = [{
+    owner_id: customer.ownerId, business_id: scopedAssignment.business_id, contact_id: ownContactId,
+    phone: careFields.From, tollfree_verification_sid: scopedAssignment.tollfree_verification_sid,
+    purpose: "service", source: "verified_customer_care_confirmation",
+    proof_reference: "synthetic confirmation", disclosure_version: "test",
+    status: "granted", captured_at: new Date().toISOString(),
+  }];
+  f.tables.customer_care_sms_policy = [{
+    owner_id: customer.ownerId, assignment_id: scopedAssignment.id, enabled: true,
+    expires_at: new Date(Date.now() + 86400000).toISOString(),
+    opening_month: new Date().toISOString().slice(0, 7) + "-01",
+    account_sid: customer.accountSid, phone_sid: scopedAssignment.phone_sid, service_sid: scopedAssignment.messaging_service_sid,
+  }];
+  const context = { purpose: "appointment_reminder", contextId: appointment };
+  const postHistory = (payload, origin = process.env.APP_BASE_URL) => history.POST(
+    new Request(process.env.APP_BASE_URL, {
+      method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(payload),
+    }),
+    { params: Promise.resolve({ id: ownContactId }) },
+  );
+  ok(data.messages[0].unread === true);
+  f.tables.customer_care_sms_reads = [];
+  ok((await postHistory({ action: "read", messages: [careFields.MessageSid] })).status === 200);
+  const readThread = await (await contactHistory(ownContactId)).json();
+  ok(readThread.messages[0].unread === false);
+  const previewMode = await postHistory({ action: "review", ...context });
+  ok(previewMode.status === 200 && (await previewMode.json()).confirmation === null);
+  ok((await postHistory({ action: "review", ...context }, "https://other.example.test")).status === 403);
+  ok((await postHistory({ action: "review", ...context, purpose: "marketing" })).status === 400);
+  ok((await postHistory({ action: "review", ...context, body: "Cold outreach" })).status === 400);
+  const outboundEnv = {
+    VERCEL_ENV: "production",
+    NEXT_PUBLIC_SUPABASE_URL: "https://qlochlyyimulyzzrzyac.supabase.co",
+    APP_BASE_URL: "https://www.myari.io",
+    ALLOW_LIVE_OUTBOUND: "true",
+    CUSTOMER_CARE_833_SEND_ENABLED: "true",
+    CUSTOMER_CARE_833_REVIEW_SECRET: "synthetic-review-hmac-key-long-enough",
+  };
+  const savedEnv = Object.fromEntries(Object.keys(outboundEnv).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, outboundEnv);
+  const savedFetch = global.fetch;
+  let outboundCalls = 0;
+  let allowReservation = false;
+  global.fetch = async (target, init) => {
+    // Reject every actual network request from the fixture.
+    ok(target === `https://api.twilio.com/2010-04-01/Accounts/${customer.accountSid}/Messages.json`);
+    ok(init.method === "POST" && init.body.get("From") === customer.number
+      && init.body.get("To") === careFields.From && !init.body.has("MediaUrl") && !init.body.has("MessagingServiceSid"));
+    outboundCalls++;
+    return Response.json({ sid: "SM" + "9".repeat(32) });
+  };
+  db.rpc = async (name, args) => {
+    ok(name === "customer_care_sms_reserve");
+    if (!allowReservation) return { data: false, error: null };
+    f.tables.isv_sms_dispatches.push({
+      owner_id: args.p_owner, assignment_id: args.p_assignment, contact_id: args.p_contact,
+      operation_key: args.p_key, created_at: new Date().toISOString(), state: "dispatching",
+    });
+    return { data: true, error: null };
+  };
+  try {
+    const result = await postHistory({ action: "review", ...context });
+    const preview = await result.json();
+    if (!preview.confirmation) throw Error(JSON.stringify(preview));
+    ok(preview.body.includes("Reply STOP") && preview.recipient === careFields.From);
+    ok(outboundCalls === 0);
+    const confirm = { action: "send", ...context, confirmation: preview.confirmation };
+    ok((await postHistory({ ...confirm, confirmation: "invalid" })).status === 409);
+    ok((await postHistory(confirm)).status === 409 && outboundCalls === 0);
+    f.tables.communication_suppressions.push({ owner_id: customer.ownerId, phone: careFields.From, channel: "sms" });
+    allowReservation = true;
+    ok((await postHistory(confirm)).status === 409 && outboundCalls === 0);
+    f.tables.communication_suppressions = [];
+    ok((await postHistory(confirm)).status === 200 && outboundCalls === 1);
+    ok((await postHistory(confirm)).status === 409 && outboundCalls === 1);
+    f.tables.isv_webhook_receipts = [{
+      owner_id: customer.ownerId, event_sid: "SM" + "9".repeat(32), event_kind: "delivery:delivered",
+    }];
+    const sentThread = await (await contactHistory(ownContactId)).json();
+    ok(sentThread.outbound.length === 1 && sentThread.outbound[0].status === "Delivered");
+  } finally {
+    global.fetch = savedFetch;
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+  f.actor(owner);
+  db.rpc = originalRpc;
+  process.env.MANAGED_SMS_PILOT_ENABLED = "true";
+  process.env.ALLOW_LIVE_OUTBOUND = "true";
+  delete process.env.CUSTOMER_CARE_833_WEBHOOKS_ENABLED;
+  delete process.env.CUSTOMER_CARE_833_ACCOUNT_SID;
+  delete process.env.APP_BASE_URL;
+  f.tables.isv_sms_assignments = [{ ...assignment, from_number: customer.number }];
+  await assert.rejects(() => service.prepareSms(req), /reserved for Customer Care/);
+  f.tables.isv_sms_assignments = [assignment];
   // Real provider-read verifier, mocked responses only; no provisioning endpoints.
   const verification = f.load("lib/messaging/isv/verify-assignment.ts");
   Object.assign(assignment, {
