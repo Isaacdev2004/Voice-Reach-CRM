@@ -1,4 +1,5 @@
-import { internalPaidActivityIssue } from "../internal/service";
+import { hasInternalAccess } from "../internal/service";
+import { withInternalAi } from "../internal/execution";
 import { aiEntitlement, aiMeteringEnabled } from "./entitlements";
 import { meteredAi } from "./meter";
 import type { AiCapability } from "./catalog";
@@ -10,8 +11,7 @@ export async function legacyAi<T>(
   key: string,
   run: () => Promise<T>,
 ) {
-  const internalIssue=await internalPaidActivityIssue(owner);
-  if(internalIssue)throw new AssistantFailure(internalIssue,403);
+  if(await hasInternalAccess(owner))return withInternalAi(owner,key,run);
   if (!aiMeteringEnabled()) return run();
   const e = await aiEntitlement(owner);
   if (e.verified && e.tier) return meteredAi(owner, capability, key, run);

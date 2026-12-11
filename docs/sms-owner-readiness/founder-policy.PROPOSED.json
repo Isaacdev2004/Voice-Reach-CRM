@@ -1,18 +1,18 @@
 {
-  "policyVersion": "myari-internal-2026-12-10-v3",
-  "status": "staging-implemented-production-not-authorized",
+  "policyVersion": "myari-internal-2026-12-11-v4",
+  "status": "approved-in-principle-staging-tested-production-execution-not-authorized",
   "accounts": [
     {
       "ownerId": "user_3K3RSKGuUrGj35waMWovWke7S9K",
       "role": "personal-founder",
-      "monthlyBudgetUsd": 50,
-      "budgetStatus": "proposed-not-spending-authorization"
+      "monthlyBudgetUsd": 100,
+      "budgetStatus": "approved-in-principle-not-provider-spending-activation"
     },
     {
       "ownerId": "user_3LbCsPoH76YvWJhXwzhHPzltnoR",
       "role": "separate-internal-tenant",
-      "monthlyBudgetUsd": 50,
-      "budgetStatus": "proposed-requires-owner-approval"
+      "monthlyBudgetUsd": 100,
+      "budgetStatus": "approved-in-principle-not-provider-spending-activation"
     }
   ],
   "authority": "exact-separately-verified-immutable-Clerk-ID",
@@ -36,7 +36,11 @@
       75,
       90
     ],
-    "delivery": "in-app-only"
+    "delivery": "in-app-only",
+    "dollarThresholdsAtCurrentCaps": [
+      75,
+      90
+    ]
   },
   "adjustability": {
     "newDeploymentForLimitsRequired": false,
@@ -51,9 +55,11 @@
   "helloContactAllowance": 30000,
   "allProductionMutationAuthorization": false,
   "remainingPaidTransportGates": [
-    "verified all-in rates and opening historical/fixed-cost allocation",
-    "reliable real transport integration with atomic reservations and no ambiguous retries",
-    "explicit spending/provider activation authorization",
-    "all existing carrier/consent/suppression/DNC/quiet-hours/tenant/security gates"
-  ]
+    "current verified all-variable-fee pricing contracts and historical/fixed opening allocations",
+    "hosted signed-in acceptance",
+    "separate paid activation authorization",
+    "existing carrier/consent/suppression/DNC/quiet-hours/tenant/security gates"
+  ],
+  "combinedMonthlyMaximumVariableProviderUsd": 200,
+  "budgetBoundaryImplementation": "actual communications and AI HTTP submission; verified scoped ceiling, atomic reserve, duplicate and uncertain protection"
 }

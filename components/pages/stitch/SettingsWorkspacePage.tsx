@@ -1337,7 +1337,7 @@ function SettingsSession() {
                     : "No active plan"}
                 </p>
                 <p className="text-[15px] text-slate-text">
-                  {internalAccess ? "No trial expiration or recurring subscription required. Provider spending is separate and disabled." : settings.billing.subscriptionStatus === "active"
+                  {internalAccess ? "No trial expiration or recurring subscription required. Provider spending requires independent authorization and verified safeguards." : settings.billing.subscriptionStatus === "active"
                     ? `$${(settings.billing.billedAmount ?? settings.billing.monthlyPrice).toFixed(2)} / ${settings.billing.billingPeriod === "yearly" ? "year" : "month"}`
                     : "Pay with Stripe to unlock your workspace"}
                 </p>

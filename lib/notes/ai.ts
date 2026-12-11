@@ -1,3 +1,4 @@
+import { internalProviderFetch } from "@/lib/billing/internal/execution";
 import { z } from "zod";
 import { parseJsonFromLlm } from "@/lib/ai/parse-output";
 export const AI_ACTIONS = [
@@ -53,7 +54,7 @@ export function validateSummary(raw: unknown, source: string): NoteSummary {
 export async function assistNote(source: string, action: string) {
   const key = process.env.ANTHROPIC_API_KEY?.trim();
   if (!key) throw Error("UNCONFIGURED");
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
+  const response = await internalProviderFetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     signal: AbortSignal.timeout(45000),
     headers: {

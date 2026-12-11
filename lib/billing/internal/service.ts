@@ -6,7 +6,7 @@ export async function internalStatus(owner:string){
  if(!internalEnabled(owner))return null;
  const r=await db.rpc("internal_account_status",{p_owner:owner});
  if(r.error)throw Error("Internal access storage is unavailable; no paid activity is authorized.");
- return r.data??null;
+ return r.data?{...r.data,paidExecutionGateEnabled:process.env.INTERNAL_ACCOUNT_PAID_EXECUTION_ENABLED==="true"}:null;
 }
 export async function hasInternalAccess(owner:string){return (await internalStatus(owner))?.enabled===true;}
 export async function changeInternalPolicy(actor:string,value:unknown){

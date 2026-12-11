@@ -1,4 +1,5 @@
-import { internalPaidActivityIssue } from "../internal/service";
+import { withInternalAi } from "../internal/execution";
+import { hasInternalAccess, internalPaidActivityIssue } from "../internal/service";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { aiEntitlement, aiMeteringEnabled } from "./entitlements";
 import { AI_LIMITS, type AiCapability } from "./catalog";
@@ -92,6 +93,7 @@ export async function meteredAi<T>(
   run: () => Promise<T>,
   units = 1,
 ) {
+  if(await hasInternalAccess(owner))return withInternalAi(owner,key,run);
   const reservation = await reserveAi(owner, capability, key, units);
   let result: T;
   try {

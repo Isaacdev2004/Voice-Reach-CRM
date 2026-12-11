@@ -134,6 +134,7 @@ export async function assertCanSendChannel(
 ) {
   const usage = await getPlanUsage(ownerId);
   const plan = usage.plan;
+  if(process.env.INTERNAL_ACCOUNT_PAID_EXECUTION_ENABLED==="true"&&await hasInternalAccess(ownerId))return {ok:true as const,usage,internalBudgetBoundaryRequired:true};
   const internalIssue=await internalPaidActivityIssue(ownerId);
   if(internalIssue)return {ok:false as const,usage,error:internalIssue,code:"internal_provider_disabled"};
   const current = await readSubscriptionStatus(ownerId);
