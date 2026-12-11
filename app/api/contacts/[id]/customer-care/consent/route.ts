@@ -10,6 +10,8 @@ type Route={params:Promise<{id:string}>};
 export const GET=withApiHandler<Route>(async(_request,context)=>{
  const owner=await requireUserId(),{id}=await context.params;
  if(!customerCareStorageAllowed()||owner!==customerCareSender.ownerId||!isUuid(id))return apiError("Not found",{status:404});
+ const contact=await db.from("contacts").select("id").eq("owner_id",owner).eq("id",id).maybeSingle();
+ if(contact.error||!contact.data)return apiError("Contact not available",{status:404});
  const rows=await db.from("audit_logs").select("id,action,metadata,created_at").eq("owner_id",owner).eq("entity_type","customer_care_consent").eq("entity_id",id).order("created_at",{ascending:false}).limit(50);
  if(rows.error)return apiError("Consent history unavailable",{status:503});
  return apiOk({events:rows.data??[],sendingAuthorized:false});

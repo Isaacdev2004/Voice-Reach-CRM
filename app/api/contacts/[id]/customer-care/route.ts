@@ -2,7 +2,7 @@ import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
 import { requireUserId } from "@/lib/auth";
 import { normalizeE164 } from "@/lib/communications/inbound";
 import { isUuid } from "@/lib/contacts/is-uuid";
-import { customerCareSender, customerCareStorageAllowed } from "@/lib/messaging/isv/customer-care";
+import { customerCareSender, customerCareStorageAllowed, customerCareBaseUrl } from "@/lib/messaging/isv/customer-care";
 import { customerCareReview, reviewToken, submitCustomerCare } from "@/lib/messaging/isv/customer-care-send";
 import { ServiceContext } from "@/lib/messaging/owner-sms/service-context";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
@@ -101,7 +101,7 @@ export const POST = withApiHandler<Route>(async (request, context) => {
   const { id: contactId } = await context.params;
   if (!customerCareStorageAllowed() || owner !== customerCareSender.ownerId || !isUuid(contactId)) return missing();
   const origin = request.headers.get("origin");
-  const expected = process.env.APP_BASE_URL?.replace(/\/$/, "");
+  const expected = customerCareBaseUrl();
   if (!expected || origin !== expected || !request.headers.get("content-type")?.startsWith("application/json"))
     return apiError("Your request could not be verified.", { status: 403 });
   const raw = await request.text();
