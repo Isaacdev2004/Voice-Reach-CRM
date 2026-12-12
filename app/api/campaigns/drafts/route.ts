@@ -169,7 +169,7 @@ export const POST = withApiHandler(async (request: Request) => {
 
 const Removal = z.object({
   campaignId: z.string().uuid(),
-  revision: z.number().int().positive(),
+  revision: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().max(2_147_483_647)),
 });
 
 export const DELETE = withApiHandler(async (request: Request) => {
