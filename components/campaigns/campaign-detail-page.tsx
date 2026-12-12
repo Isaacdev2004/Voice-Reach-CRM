@@ -2,6 +2,12 @@
 
 import { useWorkspaceBrandStyle } from "@/components/branding/workspace-brand-provider";
 import { AddCampaignPeopleModal } from "@/components/campaigns/add-campaign-people-modal";
+import { useAuth } from "@clerk/nextjs";
+import { EditCampaignStepModal } from "@/components/crm/edit-campaign-step-modal";
+import { campaignFromApi, createBlankCampaign } from "@/lib/crm/campaign-blueprint";
+import { campaignDurationFromSteps } from "@/lib/crm/campaign-steps";
+import { useCampaignDraft } from "@/lib/hooks/use-campaign-draft";
+import type { CampaignDefinition } from "@/lib/crm/types";
 import { campaignCollection } from "./campaign-collections";
 import { PersonalizedPreviewModal } from "./personalized-preview-modal";
 import { TestCampaignRunModal } from "@/components/campaigns/test-campaign-run-modal";
@@ -23,6 +29,8 @@ type Campaign = {
   id: string;
   name: string;
   description?: string | null;
+  audience?: string | null;
+  goals?: string[] | null;
   category?: string | null;
   status: "draft" | "queued" | "sending" | "sent" | "partial" | "failed";
   provider: string;
@@ -193,7 +201,21 @@ const STATUS_STYLES: Record<Campaign["status"], string> = {
 
 export function CampaignDetailPage({ campaignId }: { campaignId: string }) {
   const brandStyle = useWorkspaceBrandStyle(true);
+  const { userId } = useAuth();
+  const [inlineStepId, setInlineStepId] = useState<string | null>(null);
+  const [inlineScope, setInlineScope] = useState<{ owner: string; id: string; baseUpdatedAt: string } | null>(null);
+  const [inlineDraft, setInlineDraft] = useState<CampaignDefinition>(createBlankCampaign);
   const [data, setData] = useState<ApiData | null>(null);
+  const inlineEnabled = !!userId && inlineScope?.owner === userId && inlineScope?.id === campaignId &&
+    data?.campaign.status === "draft" && !data.campaign.live_launched && data.runs.length === 0;
+  const journeyDraft = useCampaignDraft(
+    userId ?? undefined,
+    campaignId,
+    inlineEnabled,
+    inlineDraft,
+    setInlineDraft,
+    inlineScope?.baseUpdatedAt,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -611,6 +633,19 @@ export function CampaignDetailPage({ campaignId }: { campaignId: string }) {
   }
 
   const { campaign, steps, blockedReport, counts, runCounts } = data;
+  const canEditInline = !!userId && campaign.status === "draft" && !campaign.live_launched && data.runs.length === 0;
+  const editTouchpoint = (stepId: string) => {
+    if (!canEditInline || !userId) return;
+    if (!inlineEnabled) {
+      setInlineDraft(campaignFromApi(campaign, steps, {
+        description: campaign.description ?? "",
+        audience: campaign.audience ?? "Selected contacts",
+        goals: campaign.goals ?? [],
+      }));
+      setInlineScope({ owner: userId, id: campaignId, baseUpdatedAt: campaign.updated_at });
+    }
+    setInlineStepId(stepId);
+  };
   const deliveryRate = data.deliveryMetrics?.deliveryRate;
 
   const active = campaign.provider !== "mock" && !!campaign.live_launched;
@@ -693,6 +728,12 @@ export function CampaignDetailPage({ campaignId }: { campaignId: string }) {
           </div>
           {!!steps.length && <button className="campaign-button campaign-preview-button" onClick={() => journeyDialog.current?.showModal()}><Icon name="visibility" /> Preview Journey</button>}
         </div>
+        {inlineEnabled && <div className="campaign-step-preview">
+          <p role="status">{journeyDraft.state} · Changes apply to the draft revision.</p>
+          {journeyDraft.error && <p role="alert">{journeyDraft.error}</p>}
+          {(journeyDraft.dirty || journeyDraft.error) && <button className="campaign-button" disabled={!journeyDraft.hydrated} onClick={() => void journeyDraft.save().catch(() => {})}>Retry draft save</button>}
+          {journeyDraft.recovery && <button className="campaign-button" onClick={journeyDraft.restoreLocal}>Restore unsaved draft edits</button>}
+        </div>}
         {!!steps.length && (
           <ol className="campaign-journey">
             {steps.map(step => (
@@ -707,7 +748,7 @@ export function CampaignDetailPage({ campaignId }: { campaignId: string }) {
                     <Icon name="expand_more" className="campaign-chevron" />
                   </summary>
                   <div className="campaign-step-preview">
-                    <p className="campaign-step-copy">{step.description || "No message content for this step."}</p>
+                    <p className="campaign-step-copy">{(inlineEnabled && journeyDraft.hydrated ? inlineDraft.steps.find(item => item.id === step.id)?.description : step.description) || "No message content for this step."}</p>
                     {step.type === "voicemail" && <p>{step.voice_asset_id || step.conditions?.voiceAssetId || campaign.voice_asset_id ? "Recording linked. Approval is checked before launch." : "Voicemail recording required."}</p>}
                     {Array.isArray(step.conditions?.attachments) && step.conditions.attachments.length > 0 && (
                       <ul aria-label="Attachments">
@@ -716,7 +757,23 @@ export function CampaignDetailPage({ campaignId }: { campaignId: string }) {
                         ))}
                       </ul>
                     )}
-                    <Link href={editorHref}>Review in Campaign Builder</Link>
+                    {canEditInline ? (
+                      inlineStepId === step.id && inlineEnabled ? (
+                        !journeyDraft.hydrated ? <p role="status">{journeyDraft.error || "Loading your saved draft…"}</p> :
+                        inlineDraft.steps.some(item => item.id === step.id) ? (
+                          <EditCampaignStepModal
+                            inline
+                            open
+                            step={inlineDraft.steps.find(item => item.id === step.id) ?? null}
+                            onClose={() => setInlineStepId(null)}
+                            onSave={updated => setInlineDraft(previous => {
+                              const updatedSteps = previous.steps.map(item => item.id === updated.id ? updated : item);
+                              return { ...previous, steps: updatedSteps, durationDays: campaignDurationFromSteps(updatedSteps) };
+                            })}
+                          />
+                        ) : <p>This step is no longer in the saved draft. <Link href={editorHref}>Open the current draft</Link></p>
+                      ) : <button className="campaign-button" onClick={() => editTouchpoint(step.id)}>Edit Message</button>
+                    ) : <Link href={editorHref}>Open a separate draft revision</Link>}
                   </div>
                 </details>
               </li>
