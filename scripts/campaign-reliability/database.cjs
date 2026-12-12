@@ -295,7 +295,7 @@ grant select,insert,update on campaigns,campaign_steps,audit_logs to service_rol
   );
   await db.exec(`
     create table campaign_recipients(id uuid, campaign_id uuid);
-    create table outbound_messages(id uuid, campaign_id uuid);
+    create table outbound_messages(id uuid, campaign_id text);
     grant select on campaign_recipients, outbound_messages to service_role;
   `);
   const removal = fs.readFileSync("supabase/migrations/20261211143000_newsletter_draft_removal.sql", "utf8");
@@ -312,6 +312,9 @@ grant select,insert,update on campaigns,campaign_steps,audit_logs to service_rol
   await q("insert into campaign_recipients values($1,$2)", [id(63),id(60)]);
   await denied("select remove_newsletter_draft($1,$2,1)", ["A",id(60)]);
   await q("delete from campaign_recipients where id=$1", [id(63)]);
+  await q("insert into outbound_messages values($1,$2)", [id(63),id(60)]);
+  await denied("select remove_newsletter_draft($1,$2,1)", ["A",id(60)]);
+  await q("delete from outbound_messages where id=$1", [id(63)]);
   await q("select remove_newsletter_draft($1,$2,1)", ["A",id(60)]);
   await q("select remove_newsletter_draft($1,$2,1)", ["A",id(60)]);
   await denied("select save_campaign_editor_draft($1,$2,1,$3,$4,null)", ["A",id(60),id(64),JSON.stringify(newsletter)]);
