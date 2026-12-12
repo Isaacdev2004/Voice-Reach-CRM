@@ -160,6 +160,8 @@ function fixture() {
       },
     },
   };
+  stubs["server-only"]={};
+  stubs["@/lib/billing/internal/service"]={hasInternalAccess:async()=>false,internalPaidActivityIssue:async()=>null};
   function load(file) {
     file = path.resolve(root, file);
     if (!path.extname(file)) file += ".ts";

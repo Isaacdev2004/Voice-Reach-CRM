@@ -1,3 +1,4 @@
+import { internalStatus } from "@/lib/billing/internal/service";
 import { PipelinePreferences } from "@/lib/contacts/pipeline/configuration";
 import { readSubscriptionStatus } from "@/lib/billing/read-subscription";
 import { BrandKitSchema, ownedBrandPath } from "@/lib/settings/brand-kit";
@@ -221,6 +222,7 @@ export const GET = withApiHandler(async () => {
     billedAmount: billingVerification.billedAmount,
   };
   return apiOk({
+    effectiveInternalAccess:await internalStatus(ownerId),
     settings,
     email,
     clerkImageUrl: clerkImageUrl ?? null,
