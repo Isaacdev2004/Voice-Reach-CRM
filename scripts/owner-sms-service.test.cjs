@@ -25,8 +25,10 @@ if(require.main===module)(async()=>{
  const changedSender=await prepared();changedSender.assignment.from_number='+17602497948';await deny(()=>changedSender.send(),/completed_confirmation_required/);
  const unknown=await prepared(undefined,false);await unknown.run({}, {outcome:'unknown'});await deny(()=>unknown.send(),/completed_confirmation_required/);
  const revoked=await prepared();await revoked.store.reviewSubmission(revoked.owner,{receiptId:revoked.receipt,verified:false,decision:'revoke',method:'not_verified',reference:'SYNTHETIC withdrawal',scopes:{service:false,marketing:false},operationId:revoked.id(960)});await deny(()=>revoked.send(),/reviewed_matching_consent_required/);
- const inquiry=await prepared();inquiry.tables.inbound_communications=[{id:inquiry.input.contextId,owner_id:inquiry.owner,contact_id:inquiry.input.contactId,from_number:inquiry.phone,kind:'sms',status:'received',classification:'Question',provider_id:'SM'+'9'.repeat(32),created_at:new Date().toISOString(),body:'Untrusted message body: special offer'}];
+ const inquiry=await prepared();inquiry.tables.inbound_communications=[{id:inquiry.input.contextId,owner_id:inquiry.owner,contact_id:inquiry.input.contactId,from_number:inquiry.phone,kind:'sms',status:'received',classification:'Question',provider_id:'SM'+'9'.repeat(32),received_at:new Date().toISOString(),to_number:'+18339977884',body:'Untrusted message body: special offer'}];
  const answer=await inquiry.send({purpose:'inquiry_follow_up'});ok(answer.status==='simulated_accepted'&&!answer.body.includes('special offer'));
+ inquiry.tables.inbound_communications[0].to_number='+17602497947';await deny(()=>inquiry.send({purpose:'inquiry_follow_up'}),/inquiry_context_unavailable/);
+ inquiry.tables.inbound_communications[0].to_number='+18339977884';
  inquiry.tables.inbound_communications[0].classification='Opt-out';await deny(()=>inquiry.send({purpose:'inquiry_follow_up'}),/inquiry_context_unavailable/);
  const transaction=await prepared();transaction.tables.business_growth_records=[{id:transaction.input.contextId,owner_id:transaction.owner,record_type:'revenue',payload:{contactId:transaction.input.contactId,status:'potential',currency:'USD',reference:'SYNTHETIC transaction context'},version:1}];
  await deny(()=>transaction.send({purpose:'transaction_update'}),/transaction_context_unavailable/);
