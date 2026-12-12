@@ -26,7 +26,7 @@ begin
       or draft.snapshot->'steps'->0->>'type' is distinct from 'email'
       or exists (select 1 from public.campaign_recipients where campaign_id = p_id)
       or exists (select 1 from public.campaign_step_runs where campaign_id = p_id)
-      or exists (select 1 from public.outbound_messages where campaign_id = p_id) then
+      or exists (select 1 from public.outbound_messages where campaign_id = p_id::text) then
     raise exception 'draft_locked';
   end if;
   update public.campaign_editor_drafts
