@@ -147,6 +147,16 @@ const { fixture } = require("./campaign-audit/harness.cjs");
       .status === 200,
   );
   ok(received === 2);
+  const kinds = [];
+  const priorRpc = db.rpc;
+  db.rpc = async (name,p) => {
+    if (name === "isv_receive_sms") kinds.push(p.p_kind);
+    return priorRpc(name,p);
+  };
+  ok((await hook.managedSmsWebhook(request({...fields,MessageSid:"SM"+"e".repeat(32),Body:"Baja",OptOutType:"STOP"}))).status===200);
+  ok((await hook.managedSmsWebhook(request({...fields,MessageSid:"SM"+"f".repeat(32),Body:"START",OptOutType:"START"}))).status===200);
+  ok(kinds.join(",")==="stop,reply");
+  db.rpc = priorRpc;
   ok(
     (
       await hook.managedSmsWebhook(

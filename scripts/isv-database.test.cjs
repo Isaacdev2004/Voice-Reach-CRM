@@ -151,12 +151,17 @@ const { PGlite } = require(
     id(1),
   ]);
   ok(!(await claim("post-stop"))[0].ok);
+  await q("select isv_receive_sms($1,$2,$3,$4,$5,$6,$7,$8)", ["A",id(5),"SMstart-after-stop","start-hash",phone,"START","reply",id(1)]);
+  ok(!(await claim("post-start"))[0].ok);
+  ok((await q("select count(*)::int n from isv_sms_suppressions where owner_id='A'"))[0].n===1);
+  ok((await q("select count(*)::int n from communication_suppressions where owner_id='A'"))[0].n===1);
+  ok((await q("select dnc,opt_out_requested from contacts where id=$1",[id(1)]))[0].dnc===true);
   ok(
     (
       await q(
         "select count(*)::int as n from inbound_communications where owner_id='A'",
       )
-    )[0].n === 1,
+    )[0].n === 2,
   );
   ok(
     (

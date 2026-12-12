@@ -23,7 +23,7 @@ export function DashboardSidebar({
   onMobileClose,
 }: DashboardSidebarProps) {
   const pathname = usePathname();
-  const { openUpgrade, billing } = useUpgradePlan();
+  const { openUpgrade, billing, internalAccess } = useUpgradePlan();
 
   return (
     <>
@@ -104,13 +104,13 @@ export function DashboardSidebar({
           </div>
           <p className="dashboard-upgrade-heading">Your next chapter</p>
           <p className="text-center text-[11px] leading-snug text-taupe">
-            {billing.subscriptionStatus === "active"
+            {internalAccess ? "Internal · permanent complimentary access" : billing.subscriptionStatus === "active"
               ? `${billing.planName} · $${billing.billedAmount ?? billing.monthlyPrice}/${billing.billingPeriod === "yearly" ? "yr" : "mo"}`
               : billing.subscriptionStatus === "trialing"
                 ? `${billing.planName} · free trial`
                 : "No active plan"}
           </p>
-          <button
+          {internalAccess ? <Link href="/dashboard/settings/internal-access" className="block text-center text-sm underline">Usage & spending</Link> : <button
             type="button"
             onClick={() => {
               openUpgrade();
@@ -120,7 +120,7 @@ export function DashboardSidebar({
           >
             <Icon name="workspace_premium" className="text-[18px]" />
             Upgrade plan
-          </button>
+          </button>}
         </div>
       </aside>
     </>

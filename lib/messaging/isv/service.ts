@@ -1,4 +1,7 @@
 import { customerCareSender } from "./customer-care";
+import { isTollfree, assertOwnerTollfree } from "./tollfree";
+import { authorizeOwnerServiceRequest } from "@/lib/messaging/owner-sms/service-authorization";
+import { OWNER_SMS_OWNER_ID } from "@/lib/messaging/owner-sms/store";
 import "server-only";
 import { createHash } from "node:crypto";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
@@ -8,6 +11,8 @@ import type { MessagingSetup } from "../setup-schema";
 import type { SendRequest } from "@/lib/providers/types";
 
 export type Assignment = {
+  registration_kind?: "a2p_10dlc" | "toll_free";
+  tollfree_verification_sid?: string | null;
   id: string;
   owner_id: string;
   business_id: string;
@@ -55,7 +60,7 @@ export async function assignmentForOwner(
   const result = await db
     .from("isv_sms_assignments")
     .select(
-      "id,owner_id,business_id,account_sid,brand_sid,campaign_sid,messaging_service_sid,from_number,registration_status,number_associated,verified_at,approved_purpose,messaging_enabled,provider_evidence_reference,verification_source,phone_sid",
+      "registration_kind,tollfree_verification_sid,id,owner_id,business_id,account_sid,brand_sid,campaign_sid,messaging_service_sid,from_number,registration_status,number_associated,verified_at,approved_purpose,messaging_enabled,provider_evidence_reference,verification_source,phone_sid",
     )
     .eq("owner_id", owner)
     .eq("active", true)
@@ -143,11 +148,16 @@ export async function prepareSms(request: SendRequest) {
   if (
     !assignment ||
     assignment.owner_id !== request.ownerId ||
-    !assignment.messaging_service_sid
+    (!assignment.messaging_service_sid && !isTollfree(assignment))
   )
     throw Error("An assigned sender is required.");
   if (normalizeE164(assignment.from_number) === customerCareSender.number)
     throw Error("This sender is reserved for Customer Care. Campaign and general SMS are unavailable.");
+  if (isTollfree(assignment)) {
+    assertOwnerTollfree(assignment);
+    if (process.env.DELIVERY_EVIDENCE_ENABLED !== "true" || !process.env.APP_BASE_URL?.startsWith("https://"))
+      throw Error("Verified delivery callback configuration is required for owner toll-free recovery.");
+  }
   if (request.from && request.from !== assignment.from_number)
     throw Error("Sender assignment mismatch.");
   if (
@@ -163,6 +173,14 @@ export async function prepareSms(request: SendRequest) {
         ))
   )
     throw Error("Approved sender changed. Prepare a new authorized preview.");
+  if (request.ownerId === OWNER_SMS_OWNER_ID) {
+    const purpose = request.ownerSmsService ? "service" : "marketing";
+    if (assignment.approved_purpose !== purpose) throw Error("Sender consent purpose mismatch.");
+    if (request.ownerSmsService) {
+      const checked = await authorizeOwnerServiceRequest(request);
+      if (checked.assignment.id !== assignment.id) throw Error("Sender changed during authorization.");
+    }
+  }
   // Resolve before claiming so unavailable keys do not strand authorized operations.
   const token = await resolveCredential(
     request.ownerId,
@@ -182,13 +200,14 @@ export async function prepareSms(request: SendRequest) {
       request.body || "",
     ]),
   );
-  const claim = await db.rpc("isv_claim_sms", {
+  const claim = await db.rpc(request.ownerId === OWNER_SMS_OWNER_ID ? "isv_claim_sms_purpose" : "isv_claim_sms", {
     p_owner: request.ownerId,
     p_assignment: assignment.id,
     p_contact: request.contactId,
     p_phone: to,
     p_key: operation,
     p_hash: hash,
+    ...(request.ownerId === OWNER_SMS_OWNER_ID ? {p_purpose: request.ownerSmsService ? "service" : "marketing"} : {}),
   });
   if (claim.error || claim.data !== true)
     throw Error(
@@ -244,8 +263,10 @@ export async function registrationSnapshot(owner: string, eligible = false) {
     fresh &&
     a.number_associated &&
     !!a.provider_evidence_reference;
+  let tollfreeReady = true;
+  if (isTollfree(a)) { try { assertOwnerTollfree(a); } catch { tollfreeReady = false; } }
   const enabled =
-    eligible &&
+    tollfreeReady && eligible &&
     approved &&
     a.messaging_enabled &&
     process.env.MANAGED_SMS_PILOT_ENABLED === "true" &&

@@ -102,9 +102,16 @@ export async function recordSubmission(body: SubmissionBody) {
 }
 /** Conservative transport policy: unclassified campaign/manual SMS requires marketing scope.
  * Existing contact consent, DNC, STOP, provider, registration and outbound gates still apply. */
-export async function ownerSmsConsentIssue(
-  owner: string,
-  destination: string,
+export async function ownerSmsConsentIssue(owner: string, destination: string): Promise<string | null> {
+  return reviewedScopeIssue(owner, destination, "marketing");
+}
+/** Service scope is never inferred from a free-text message. Used only after fixed-context validation. */
+export async function ownerSmsServiceConsentIssue(owner: string, destination: string): Promise<string | null> {
+  if (owner !== OWNER_SMS_OWNER_ID) return "Owner service program is not available for this workspace.";
+  return reviewedScopeIssue(owner, destination, "service");
+}
+async function reviewedScopeIssue(
+  owner: string, destination: string, scope: "service" | "marketing",
 ): Promise<string | null> {
   if (owner !== OWNER_SMS_OWNER_ID) return null;
   try {
@@ -128,11 +135,11 @@ export async function ownerSmsConsentIssue(
   if (
     submitted.error ||
     !row ||
-    row.metadata?.marketing !== true ||
+    row.metadata?.[scope] !== true ||
     row.metadata?.version !== OWNER_SMS.version ||
     row.metadata?.sender !== OWNER_SMS.legalName
   )
-    return "Reviewed sender-specific marketing SMS consent is required. Existing CRM consent alone is insufficient.";
+    return `Reviewed sender-specific ${scope} SMS consent is required. Existing CRM consent alone is insufficient.`;
   // Revocation is monotonic for this receipt; a later stale approval cannot undo it.
   const terminal = await db
     .from("audit_logs")
@@ -174,7 +181,7 @@ export async function ownerSmsConsentIssue(
   if (
     reviewed.error ||
     proof?.verified !== true ||
-    proof?.scopes?.marketing !== true ||
+    proof?.scopes?.[scope] !== true ||
     proof?.digest !== row.metadata.digest ||
     proof?.phone !== phone
   )
