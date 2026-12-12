@@ -30,6 +30,7 @@ type UpgradePlanContextValue = {
   startCheckout: (planId: PlanId) => Promise<void>;
   currentPlanId: string;
   billing: BillingSettings;
+  internalAccess: boolean;
   lastUpgradedAt: number;
   subscriptionActive: boolean;
 };
@@ -49,6 +50,7 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const [internalAccess,setInternalAccess]=useState(false);
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [saving, setSaving] = useState(false);
@@ -68,10 +70,12 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
   const loadSettings = useCallback(async () => {
     try {
       const data = await fetchSettings();
+      setInternalAccess(data.effectiveInternalAccess?.enabled===true);
       setSettings(data.settings);
       saveSettingsLocal(data.settings);
       return data.settings;
     } catch {
+      setInternalAccess(false);
       const local = DEFAULT_SETTINGS;
       setSettings(local);
       return local;
@@ -84,6 +88,8 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
 
   // Cardless trial after sign-up (if sign-up page did not finish activation)
   useEffect(() => {
+    if (!settings) return;
+    if (internalAccess) { clearPendingPlan(); return; }
     if (trialActivateAttempted.current) return;
     if (!readPendingPlan()) return;
     if (billing.subscriptionStatus === "trialing" || billing.subscriptionStatus === "active") {
@@ -105,11 +111,11 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
         trialActivateAttempted.current = false;
       }
     })();
-  }, [billing.subscriptionStatus, loadSettings]);
+  }, [billing.subscriptionStatus, loadSettings, settings, internalAccess]);
 
   // After pay-then-signup: attach Stripe session to this user once
   useEffect(() => {
-    if (claimAttempted.current || typeof window === "undefined") return;
+    if (!settings || internalAccess || claimAttempted.current || typeof window === "undefined") return;
     const sessionId = window.sessionStorage.getItem("ari_checkout_session_id");
     if (!sessionId) return;
     claimAttempted.current = true;
@@ -148,7 +154,7 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
         /* paywall still shows; user can pay again if needed */
       }
     })();
-  }, [loadSettings]);
+  }, [loadSettings, settings, internalAccess]);
 
   const startCheckout = useCallback(async (planId: PlanId) => {
     setSaving(true);
@@ -309,6 +315,7 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
         startCheckout,
         currentPlanId: billing.planId || "growth",
         billing,
+        internalAccess,
         lastUpgradedAt,
         subscriptionActive: true,
       }}

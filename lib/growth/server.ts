@@ -1,3 +1,4 @@
+import { hasInternalAccess } from "@/lib/billing/internal/service";
 import "server-only";
 import { z } from "zod";
 import { requireUserId } from "@/lib/auth";
@@ -5,6 +6,7 @@ import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { loadSavedSettings } from "@/lib/billing/settings-store";
 async function mayEdit(owner: string) {
+  if(await hasInternalAccess(owner))return true;
   // Owner-authorized broad Development testing. This can never unlock Production.
   const stagingUrl = "https://jojgdfpmaxvbhobjrsbm.supabase.co";
   if (

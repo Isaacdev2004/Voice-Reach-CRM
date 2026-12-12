@@ -1,3 +1,4 @@
+import { isTollfree, readOwnerTollfreeEvidence } from "./tollfree";
 import "server-only";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { assignmentForOwner, resolveCredential, digest } from "./service";
@@ -5,6 +6,24 @@ import { assignmentForOwner, resolveCredential, digest } from "./service";
 export async function refreshSenderVerification(owner: string) {
   const a = await assignmentForOwner(owner);
   if (!a) throw Error("Sender assignment required.");
+  if (isTollfree(a)) {
+    const business=await db.from("isv_sending_businesses").select("legal_name,website,customer_profile_sid,verified_at").eq("owner_id",owner).eq("id",a.business_id).maybeSingle();
+    if(business.error || !business.data?.verified_at)throw Error("Sending business must be independently verified first.");
+    try {
+      const token=await resolveCredential(owner,a.account_sid);
+      const result=await readOwnerTollfreeEvidence(a,token,business.data);
+      const verifiedAt=new Date().toISOString();
+      let q=db.from("isv_sms_assignments").update({registration_status:result.approved?"approved":"pending",verification_source:result.approved?"twilio_api":"unverified",number_associated:result.approved,verified_at:result.approved?verifiedAt:null,provider_evidence_reference:result.approved?digest(result.evidence+verifiedAt):null,messaging_enabled:false})
+        .eq("owner_id",owner).eq("id",a.id).eq("business_id",a.business_id).eq("approved_purpose","service").is("brand_sid",null).is("campaign_sid",null).eq("account_sid",a.account_sid).eq("phone_sid",a.phone_sid).eq("from_number",a.from_number).eq("registration_kind","toll_free").eq("tollfree_verification_sid",a.tollfree_verification_sid);
+      q=a.messaging_service_sid?q.eq("messaging_service_sid",a.messaging_service_sid):q.is("messaging_service_sid",null);
+      const saved=await q.select("id");
+      if(saved.error || saved.data?.length!==1)throw Error("Assignment changed during verification.");
+      return {approved:result.approved,sendingEnabled:false};
+    } catch {
+      await db.from("isv_sms_assignments").update({messaging_enabled:false,registration_status:"pending",verified_at:null,verification_source:"unverified"}).eq("owner_id",owner).eq("id",a.id);
+      throw Error("Toll-free verification unavailable; sending remains disabled.");
+    }
+  }
   const valid = (value: string | null, prefix: string) =>
     !!value && new RegExp(`^${prefix}[0-9a-f]{32}$`, "i").test(value);
   if (
