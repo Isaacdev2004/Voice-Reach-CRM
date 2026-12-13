@@ -1,3 +1,4 @@
+import { customerCareSender } from "./customer-care";
 import { isTollfree, assertOwnerTollfree } from "./tollfree";
 import { authorizeOwnerServiceRequest } from "@/lib/messaging/owner-sms/service-authorization";
 import { OWNER_SMS_OWNER_ID } from "@/lib/messaging/owner-sms/store";
@@ -150,6 +151,8 @@ export async function prepareSms(request: SendRequest) {
     (!assignment.messaging_service_sid && !isTollfree(assignment))
   )
     throw Error("An assigned sender is required.");
+  if (normalizeE164(assignment.from_number) === customerCareSender.number)
+    throw Error("This sender is reserved for Customer Care. Campaign and general SMS are unavailable.");
   if (isTollfree(assignment)) {
     assertOwnerTollfree(assignment);
     if (process.env.DELIVERY_EVIDENCE_ENABLED !== "true" || !process.env.APP_BASE_URL?.startsWith("https://"))

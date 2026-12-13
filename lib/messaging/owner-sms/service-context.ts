@@ -24,11 +24,11 @@ export async function renderOwnerServiceMessage(input: OwnerServiceContext & {ow
     content=`Reminder: your requested real estate appointment is scheduled for ${new Date(start).toISOString()} (UTC).`;
     contextVersion=String(event.data.metadata.version);
   } else if(input.purpose==="inquiry_follow_up") {
-    const inquiry=await db.from("inbound_communications").select("contact_id,from_number,kind,status,classification,created_at,provider_id")
+    const inquiry=await db.from("inbound_communications").select("contact_id,from_number,kind,status,classification,received_at,provider_id,to_number")
       .eq("owner_id",input.ownerId).eq("id",input.contextId).maybeSingle();
-    const created=Date.parse(inquiry.data?.created_at || "");
+    const created=Date.parse(inquiry.data?.received_at || "");
     if(inquiry.error || inquiry.data?.contact_id!==input.contactId || inquiry.data.kind!=="sms" || inquiry.data.status!=="received" ||
-       normalizeE164(inquiry.data.from_number || "")!==phone ||
+        inquiry.data.to_number!=="+18339977884" || normalizeE164(inquiry.data.from_number || "")!==phone ||
        !["Question","Appointment request"].includes(inquiry.data.classification || "") ||
        !/^SM[0-9a-f]{32}$/i.test(inquiry.data.provider_id || "") || !Number.isFinite(created) || created>now || now-created>30*86400000)
       throw Error("inquiry_context_unavailable");

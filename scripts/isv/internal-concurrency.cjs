@@ -1,7 +1,8 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 module.exports=async function internalConcurrency(sql){
  if(process.env.MYARI_ISV_POSTGRES_TEST!=='1'||process.env.PGHOST!=='127.0.0.1'||process.env.PGDATABASE!=='myari_isv_test')throw Error('Disposable loopback test database required');
- await sql('alter table public.audit_logs add column id uuid default gen_random_uuid() primary key,add column entity_id uuid,add column created_at timestamptz default now();grant select,insert,update,delete on public.audit_logs to service_role;');
+ // The shared existing-schema fixture now supplies the Production-compatible audit columns.
+ await sql('grant select,insert,update,delete on public.audit_logs to service_role;');
  await sql(fs.readFileSync('docs/sms-owner-readiness/proposed/internal_account_entitlements.sql','utf8'));
  await sql(fs.readFileSync('docs/sms-owner-readiness/proposed/internal_provider_boundary.sql','utf8'));
  assert.match(await sql(fs.readFileSync('scripts/isv/internal-hosted-validation.sql','utf8')),/PASS/);
