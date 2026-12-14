@@ -49,10 +49,15 @@ type Report = ReturnType<typeof growthReport> & {
   canEdit: boolean;
   aiAvailable: boolean;
 };
-function decimal(value: string, label: string) {
-  if (!/^\d+(\.\d{0,2})?$/.test(value.trim()))
+function decimal(value: string, label: string, format: "currency" | "percent" = "currency") {
+  const raw = value.trim();
+  const pattern = format === "percent"
+    ? /^\d+(?:\.\d{0,2})?\s*%?$/
+    : /^\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?$/;
+  if (!pattern.test(raw))
     throw Error(`Enter ${label} with at most two decimals.`);
-  const [a, b = ""] = value.trim().split(".");
+  const normalized = raw.replace(format === "percent" ? /\s*%$/ : /[$,]/g, "");
+  const [a, b = ""] = normalized.split(".");
   const n = Number(BigInt(a) * 100n + BigInt(b.padEnd(2, "0")));
   if (!Number.isSafeInteger(n)) throw Error(`${label} is too large.`);
   return n;
@@ -851,8 +856,8 @@ function GoalEditor({
     averageValueCents: averageValue
       ? decimal(averageValue, "average transaction value")
       : null,
-    rateBps: rate ? decimal(rate, "negotiated commission rate") : null,
-    brokerageShareBps: brokerage ? decimal(brokerage, "brokerage share") : null,
+    rateBps: rate ? decimal(rate, "negotiated commission rate", "percent") : null,
+    brokerageShareBps: brokerage ? decimal(brokerage, "brokerage share", "percent") : null,
     expensesCents: expenses ? decimal(expenses, "average expenses") : null,
     preferredPeriod: preferred,
   });
@@ -1123,9 +1128,9 @@ function financialPayload(f: Record<string, string>) {
       ? decimal(f.salePrice, "transaction value")
       : null,
     commissionMethod: f.commissionMethod as "percent" | "flat",
-    commissionRateBps: f.rate ? decimal(f.rate, "commission rate") : null,
+    commissionRateBps: f.rate ? decimal(f.rate, "commission rate", "percent") : null,
     flatCommissionCents: f.flat ? decimal(f.flat, "flat commission") : null,
-    brokerageShareBps: decimal(f.brokerage, "brokerage share"),
+    brokerageShareBps: decimal(f.brokerage, "brokerage share", "percent"),
     referralFeeCents: decimal(f.referral, "referral fee"),
     transactionFeeCents: decimal(f.transactionFee, "transaction fee"),
     additionalDeductionsCents: decimal(f.deductions, "additional deductions"),
@@ -1264,7 +1269,7 @@ function RevenueEditor({
         receivedCents: decimal(f.received, "received amount"),
         receivedDate: f.receivedDate || null,
         probabilityBps: f.probability
-          ? decimal(f.probability, "projection probability")
+          ? decimal(f.probability, "projection probability", "percent")
           : null,
       });
       if (
@@ -1674,8 +1679,8 @@ function PlanningCalculator({
             R(
               closingsRequired(decimal(f.target, "net income target"), earned, {
                 salePriceCents: decimal(f.price, "average sale price"),
-                rateBps: decimal(f.rate, "commission rate"),
-                brokerageShareBps: decimal(f.brokerage, "brokerage share"),
+                rateBps: decimal(f.rate, "commission rate", "percent"),
+                brokerageShareBps: decimal(f.brokerage, "brokerage share", "percent"),
                 feesCents: decimal(f.fees, "fees"),
               }),
             );
