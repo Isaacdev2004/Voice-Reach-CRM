@@ -15,6 +15,7 @@ export function AiLaunchPricing({
 }: {
   launch: ReturnType<typeof publicAiLaunch>;
 }) {
+  const [crmPeriod, setCrmPeriod] = useState<"monthly" | "yearly">("monthly");
   const [choice, setChoice] = useState<"crm" | "ai">("crm");
   return (
     <>
@@ -36,7 +37,7 @@ export function AiLaunchPricing({
         </div>
       </div>
       {choice === "crm" ? (
-        <LandingPricing />
+        <LandingPricing initialPeriod={crmPeriod} onPeriodChange={setCrmPeriod} />
       ) : (
         <section id="pricing" className="approved-pricing landing-shell">
           <div className="approved-pricing-intro">

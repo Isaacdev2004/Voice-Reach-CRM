@@ -22,6 +22,14 @@ if (!baseline && width === 390) {
   await p.getByRole("button", { name: "Yearly", exact: true }).click();
   await assertPricesFit(["$490", "$990", "$1990"]);
   assert.equal(await p.locator("#pricing a[href$='billing=yearly']").count(), 3);
+  await ai.click();
+  await assertPricesFit(["$65", "$115", "$215"]);
+  await standard.click();
+  assert.equal(await p.getByRole("button", {name:"Yearly", exact:true}).getAttribute("aria-pressed"), "true");
+  await assertPricesFit(["$490", "$990", "$1990"]);
+  assert.deepEqual(await p.locator("#pricing a[href*='billing=']").evaluateAll(links=>links.map(a=>a.getAttribute("href"))),
+    ["starter","growth","pro"].map(plan=>"/sign-up?plan="+plan+"&billing=yearly"));
+  console.log("PASS annual choice survives CRM + AI comparison");
   console.log("PASS mobile pricing toggle, prices, checkout guard and annual links at 390px");
 }
 assert.deepEqual(errors,[]);await c.close();console.log("PASS "+(baseline?"baseline":"corrected")+" homepage + 20 feature pages at "+width);}fs.writeFileSync(out+"/geometry.json",JSON.stringify(rows,null,2));}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1});
