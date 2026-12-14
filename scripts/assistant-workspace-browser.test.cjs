@@ -412,6 +412,12 @@ const fs = require("node:fs"),
       await page.goBack();
       await page.waitForURL("**/dashboard/assistant");
       checks += 2;
+      const draft = page.getByRole("textbox", { name: "Assistant command" });
+      await draft.fill("Keep this draft");
+      await page.getByRole("button", { name: /CRM search/ }).click();
+      const replaceDialog = page.getByRole("dialog", { name: "Confirm Assistant action" });
+      await replaceDialog.getByRole("button", { name: "Cancel" }).click();
+      assert.equal(await draft.inputValue(), "Keep this draft");
       await page
         .getByRole("button", { name: "Create a campaign", exact: false })
         .first()
@@ -419,6 +425,9 @@ const fs = require("node:fs"),
       assert.equal(calls, 0);
       checks++;
       const command = page.getByRole("textbox", { name: "Assistant command" });
+      assert.equal(await command.inputValue(), "Keep this draft");
+      await replaceDialog.getByRole("button", { name: "Continue" }).click();
+      assert.equal(calls, 0);
       assert.match(await command.inputValue(), /21-day/);
       await page.locator(".aw-composer-actions summary").click();
       await page

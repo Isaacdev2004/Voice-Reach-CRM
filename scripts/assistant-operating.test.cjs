@@ -975,3 +975,13 @@ test("buyer preference reads retain authorized base notes when optional columns 
   await assert.rejects(buyerPreferences(owner,id(9)),/Contact not found/);
   errorCode="42501";await assert.rejects(buyerPreferences(owner,id(2)),/could not be verified/);
 });
+
+test("Assistant shortcuts protect typed and dictated drafts without prompting for unchanged suggestions", () => {
+  const { wouldReplaceDraft, workspaceActions } = fixture().load("lib/assistant/workspace-ui.ts");
+  const [first, second] = workspaceActions;
+  assert.equal(wouldReplaceDraft("   ", first.prompt), false);
+  assert.equal(wouldReplaceDraft(second.prompt, first.prompt), false);
+  assert.equal(wouldReplaceDraft("same", "same"), false);
+  assert.equal(wouldReplaceDraft("Unsent CRM note", first.prompt), true);
+  assert.equal(wouldReplaceDraft(first.prompt + "\nDictated detail", second.prompt), true);
+});
