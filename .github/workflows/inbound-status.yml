@@ -1,0 +1,14 @@
+name: Receive-only status
+on:
+  push:
+    branches: [codex/receive-only-status-1214]
+permissions: {}
+jobs:
+  status:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: |
+          code=$(curl --max-time 20 -sS -o /dev/null -w '%{http_code}' --data 'AccountSid=AC00000000000000000000000000000000&MessageSid=SM00000000000000000000000000000000&From=%2B12025550123&To=%2B18339977884' https://www.myari.io/api/webhooks/twilio/customer-care)
+          echo "Unsigned synthetic POST HTTP $code"
+          test "$code" = 403
