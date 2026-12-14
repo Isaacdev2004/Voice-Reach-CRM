@@ -361,7 +361,7 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
             onClick={() => E("new")}
             className="growth-record-primary min-h-11 rounded-full bg-rose-gold-deep px-4 text-sm font-semibold text-white disabled:opacity-50"
           >
-            <PipelineGlyph name="add" />Record transaction
+            <PipelineGlyph name="add" />Quick entry
           </button>
           <button
             disabled={!data || exporting}
@@ -1158,6 +1158,7 @@ function RevenueEditor({
   onSaved: () => void;
 }) {
   const money = useFinancialMoney();
+  const formId = useId();
   const [id] = useState(() => row?.id ?? crypto.randomUUID()),
     [f, F] = useState(() => draftFrom(row?.payload ?? null, initialContactId)),
     [dirty, D] = useState(false),
@@ -1300,15 +1301,36 @@ function RevenueEditor({
     <Modal
       open
       onClose={close}
-      title={row ? "Review transaction & commission" : "Record a transaction"}
+      title={row ? "Review transaction & commission" : "Quick entry"}
       className="growth-transaction-drawer"
       description="Only an explicitly confirmed closing counts as earned. No campaigns or messages are started."
       size="xl"
+      footer={
+        <>
+          {error && <p role="alert" className="mb-2 text-sm text-ink">{error}</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              form={formId}
+              disabled={busy}
+              className="min-h-11 rounded-full bg-rose-gold-deep px-5 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {busy ? "Saving…" : "Save transaction"}
+            </button>
+            <button type="button" onClick={close} disabled={busy} className="px-3 py-2 text-sm underline">
+              Cancel
+            </button>
+            <span className="text-xs text-taupe">
+              {dirty ? "Unsaved changes" : row ? `Saved version ${row.version}` : "New record"}
+            </span>
+          </div>
+        </>
+      }
     >
-      <form onSubmit={submit}>
+      <form id={formId} onSubmit={submit}>
         <fieldset disabled={busy} className="space-y-6">
           <section>
-            <h3 className="font-serif text-xl">The relationship & property</h3>
+            <h3 className="font-serif text-xl">Transaction details</h3>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {field("Property / transaction address", "propertyAddress")}
               <label className="block text-sm">
@@ -1349,7 +1371,8 @@ function RevenueEditor({
                   <option value="canceled">Canceled / void</option>
                 </select>
               </label>
-              <div className="min-w-0">
+              <details open={Boolean(row || initialContactId)} className="min-w-0 sm:col-span-2">
+                <summary className="mb-2 cursor-pointer text-sm font-medium">Associate a contact</summary>
                 <Field
                   label="Search contacts"
                   value={contactSearch}
@@ -1391,13 +1414,12 @@ function RevenueEditor({
                     Searching your workspace contacts…
                   </p>
                 )}
-              </div>
+              </details>
             </div>
           </section>
           <section className="border-t border-outline-variant/20 pt-5">
             <h3 className="font-serif text-xl">Your agreed commission</h3>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {field("Sale / transaction value (USD)", "salePrice")}
               <label className="text-sm">
                 Commission method
                 <select
@@ -1410,6 +1432,7 @@ function RevenueEditor({
                   <option value="flat">Agreed flat commission</option>
                 </select>
               </label>
+              {f.commissionMethod === "percent" && field("Sale / transaction value (USD)", "salePrice")}
               {f.commissionMethod === "percent"
                 ? field(
                     "Commission rate (%)",
@@ -1418,6 +1441,12 @@ function RevenueEditor({
                     "Enter your actual negotiated rate. There is no assumed standard rate.",
                   )
                 : field("Flat commission (USD)", "flat")}
+              {f.commissionMethod === "flat" && (
+                <details className="sm:col-span-2">
+                  <summary className="cursor-pointer text-sm font-medium">Optional sale value</summary>
+                  {field("Sale / transaction value (USD)", "salePrice")}
+                </details>
+              )}
               {field(
                 "Brokerage share (%)",
                 "brokerage",
@@ -1610,36 +1639,6 @@ function RevenueEditor({
               </label>
             )}
           </section>
-          {error && (
-            <p
-              role="alert"
-              className="rounded-xl bg-champagne p-4 text-sm text-ink"
-            >
-              {error}
-            </p>
-          )}
-          <footer className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-outline-variant/20 bg-ivory py-4">
-            <button
-              type="submit"
-              className="min-h-11 rounded-full bg-rose-gold-deep px-5 text-sm font-semibold text-white"
-            >
-              {busy ? "Saving…" : "Save transaction"}
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              className="px-3 py-2 text-sm underline"
-            >
-              Cancel
-            </button>
-            <span className="text-xs text-taupe">
-              {dirty
-                ? "Unsaved changes"
-                : row
-                  ? `Saved version ${row.version}`
-                  : "New record — not saved"}
-            </span>
-          </footer>
         </fieldset>
       </form>
     </Modal>
