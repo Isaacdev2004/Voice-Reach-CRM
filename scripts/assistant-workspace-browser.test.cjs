@@ -630,6 +630,8 @@ const fs = require("node:fs"),
         0,
       );
       checks++;
+      const created = page.getByRole("link", {name: "Open created record", exact: true});
+      assert.equal(await created.getAttribute("href"), "/dashboard/campaigns");
       const approval = writes.filter(w => w.path === "/api/assistant/approve" && w.method === "POST").at(-1);
       assert.equal(proposals.get(approval.body.proposalId).action.steps[0].description, "A warmer synthetic message. Reply STOP to opt out.");
       checks++;

@@ -108,6 +108,7 @@ const { chromium } = localRequire("playwright"),
             viewport: { width, height: 1050 },
           }),
           errors = [];
+        page.setDefaultTimeout(9000);
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", (r) =>
           new URL(r.request().url()).hostname === "127.0.0.1"
@@ -213,7 +214,7 @@ const { chromium } = localRequire("playwright"),
             trace: s.trace,
           });
           await page
-            .getByRole("button", { name: "Close", exact: true })
+            .getByRole("button", { name: "Close Assistant", exact: true })
             .click();
           assert.equal(
             await page.locator("#page-draft").inputValue(),
