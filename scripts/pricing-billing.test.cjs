@@ -98,8 +98,6 @@ function setup() {
       }
       if (resolved?.endsWith("/stripe/config"))
         return { getStripe: () => stripe, isStripeConfigured: () => true };
-      if (resolved?.endsWith("/marketing/trial-tracking"))
-        return { handleTrialClaimSuccess: () => {} };
       if (resolved?.endsWith("/verification"))
         return { subscriptionStatus: (s) => s };
       if (resolved) return load(resolved + ".ts");
@@ -244,6 +242,7 @@ function setup() {
       removeItem: (k) => storage.delete(k),
     },
   };
+  global.window.location = { pathname: "/sign-up" };
   const pending = f.load("lib/billing/pending-plan.ts");
   pending.rememberPendingPlan("pro", "yearly");
   assert.equal(pending.readPendingPlan(), "pro");
@@ -254,6 +253,29 @@ function setup() {
   const activate=f.load('lib/billing/activate-trial-client.ts');
   assert.equal(await activate.activatePendingTrialIfNeeded(),true);
   assert.equal(requestBody.billingPeriod,'yearly');assert.equal(requestBody.planId,'pro');
+  const normal = global.window.localStorage;
+  for (const mode of ["quota", "blocked", "session-only"]) {
+    const tab = new Map();
+    global.window.sessionStorage = {
+      getItem: k => tab.get(k) ?? null,
+      setItem: (k, v) => tab.set(k, v),
+      removeItem: k => tab.delete(k),
+    };
+    if (mode === "blocked") delete global.window.sessionStorage;
+    global.window.localStorage = mode === "quota" ? {
+      ...normal,
+      setItem(k, v) {
+        if (k === "ari_pending_billing_period") throw new Error("Quota exceeded");
+        normal.setItem(k, v);
+      },
+    } : undefined;
+    requestBody = null;
+    activate.stashPlanFromQuery("pro", "yearly");
+    assert.equal(await activate.activatePendingTrialIfNeeded(), true, mode);
+    assert.deepEqual(requestBody, { planId: "pro", billingPeriod: "yearly" });
+    assert.equal(await activate.activatePendingTrialIfNeeded(), false);
+    assert.equal(pending.readPendingPlan(), null);
+  }
   global.fetch=savedFetch;
   pending.clearPendingPlan();
   assert.equal(pending.readPendingBillingPeriod(), "monthly");
