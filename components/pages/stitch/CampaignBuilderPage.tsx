@@ -387,7 +387,7 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
         };
       });
       if (campaignStatus === "queued") setCampaignStatus("editing");
-      showToast("Step updated - click Save as template to keep it");
+      showToast("Step updated. Select Save Draft to keep your changes.");
     },
     [campaignStatus],
   );
@@ -410,6 +410,10 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
   };
 
   const handleSaveTemplate = async () => {
+    if (editingStep) {
+      showToast("Apply or cancel the open message edit before saving the draft.", "error");
+      return;
+    }
     setSavingTemplate(true);
     try {
       await draft.save();
@@ -624,7 +628,7 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
             )}</ol>
             <div className="cl-studio-entry">
               {wizard > 0 && <button type="button" className="cl-button" disabled={Boolean(editingStep)} onClick={() => setWizard(wizard - 1)}>Back</button>}
-              <button type="button" className="cl-button" onClick={() => void handleSaveTemplate()} disabled={savingTemplate}>Save Draft</button>
+              <button type="button" className="cl-button" onClick={() => void handleSaveTemplate()} disabled={savingTemplate || Boolean(editingStep)}>Save Draft</button>
               {wizard < 3 && <button type="button" className="cl-button cl-primary" disabled={Boolean(editingStep) || (wizard === 0 ? !campaign.name.trim() : wizard === 2 && campaign.steps.length === 0)} onClick={() => setWizard(wizard + 1)}>Continue</button>}
             </div>
           </section>
