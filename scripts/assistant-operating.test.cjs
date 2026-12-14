@@ -346,9 +346,13 @@ test("campaign save uses separate draft mode with no enrollment, activation, or 
       ],
     },
     p = await f.load("lib/assistant/proposals.ts").prepareAction(owner, a);
-  await f
+  const outcome = await f
     .load("lib/assistant/execution.ts")
     .executeApproved(owner, p.id, p.digest);
+  assert.equal(outcome.state, "completed");
+  assert.equal(outcome.result.recordId, id(82));
+  assert.equal(outcome.result.href, `/dashboard/campaigns?edit=${id(82)}`);
+  assert.equal(captured.campaign.steps[0].description, a.steps[0].description);
   assert.equal(captured.action, "template");
   assert.equal(captured.enrollAllEligible, false);
   assert.equal(captured.campaign.provider, "mock");

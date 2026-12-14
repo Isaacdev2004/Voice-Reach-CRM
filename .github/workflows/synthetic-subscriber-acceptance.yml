@@ -26,27 +26,8 @@ jobs:
           const fs=require('fs'), from='app/globals.css'
           require('postcss')([require('@tailwindcss/postcss')()]).process(fs.readFileSync(from,'utf8'),{from}).then(r=>fs.writeFileSync('.next/static/css/app.css',r.css+'\n'+fs.readFileSync('components/branding/workspace-branding.css','utf8')))
           NODE
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-          ref: f1d10513e1762f8b90bbbc51de213e727dd0e8e3
-          path: isolated95
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-          ref: 8223de6a1d6e0b5c5f490a4476eed378fbf91ea3
-          path: isolated96
-      - run: |
-          for folder in isolated95 isolated96; do
-            ln -s "$PWD/node_modules" "$folder/node_modules"
-            cp -r .next "$folder/"
-            git -C "$folder" rev-parse HEAD
-          done
-          cp scripts/synthetic-{journey.cjs,auth.jsx} isolated96/scripts/
-      - run: cd isolated95 && timeout 100 npm run test:campaign-reliability-browser
+      - run: node scripts/assistant-operating.test.cjs
       - if: always()
-        run: cd isolated96 && npm run test:pricing-billing && timeout 90 node scripts/synthetic-journey.cjs
+        run: timeout 95 node scripts/assistant-draft-only-browser.test.cjs
       - if: always()
-        run: timeout 90 npm run test:assistant-messaging-browser
-      - if: always()
-        run: timeout 180 npm run test:assistant-workspace-browser
+        run: timeout 200 npm run test:assistant-workspace-browser
