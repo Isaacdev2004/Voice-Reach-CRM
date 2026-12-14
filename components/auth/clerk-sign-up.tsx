@@ -32,11 +32,13 @@ export function ClerkSignUp() {
   // After new sign-up: attach paid session if present
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (sessionId) {
-      window.sessionStorage.setItem("ari_checkout_session_id", sessionId);
+    let id = sessionId;
+    try {
+      if (id) window.sessionStorage.setItem("ari_checkout_session_id", id);
+      else id = window.sessionStorage.getItem("ari_checkout_session_id");
+    } catch {
+      // A checkout ID in the current URL remains usable in private browsing.
     }
-    const id =
-      sessionId || window.sessionStorage.getItem("ari_checkout_session_id");
     if (!id || !isSignedIn) return;
 
     void (async () => {
@@ -52,7 +54,7 @@ export function ClerkSignUp() {
             planPrice?: number;
             trialing?: boolean;
           };
-          window.sessionStorage.removeItem("ari_checkout_session_id");
+          try { window.sessionStorage.removeItem("ari_checkout_session_id"); } catch { /* optional cache */ }
           clearPendingPlan();
           if (data.planId && data.trialing) {
             handleTrialClaimSuccess({
