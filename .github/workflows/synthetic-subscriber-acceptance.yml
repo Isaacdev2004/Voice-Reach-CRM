@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   acceptance:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -16,9 +16,19 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npm install --no-save --package-lock=false playwright@1.56.1 axe-core@4.10.2
-      - run: npx playwright install --with-deps chromium
-      - run: sudo ln -sf "$(node -p "require('playwright').chromium.executablePath()")" /usr/bin/chromium
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --no-save playwright@1.56.1 axe-core@4.10.2
+          ln -s "$RUNNER_TEMP/qa/node_modules/playwright" node_modules/playwright
+          ln -s "$RUNNER_TEMP/qa/node_modules/axe-core" node_modules/axe-core
+          sudo ln -sf "$(which google-chrome)" /usr/bin/chromium
+          mkdir -p .next/static/css
+          node <<'NODE'
+          const fs=require('fs'), from='app/globals.css'
+          require('postcss')([require('@tailwindcss/postcss')()]).process(fs.readFileSync(from,'utf8'),{from}).then(r=>fs.writeFileSync('.next/static/css/app.css',r.css+'\n'+fs.readFileSync('components/branding/workspace-branding.css','utf8')))
+          NODE
+          sed -i '/bundle: true,/a\    loader: { ".css": "empty" },' scripts/assistant-workspace-browser.test.cjs
+          echo 'export const useRouter = () => ({push(path){ window.history.pushState({}, "", path) }});' >> scripts/assistant-browser/stubs.jsx
+          git grep -lE 'activatePendingTrialIfNeeded|ari_checkout_session_id|readPendingPlan' -- components app lib
       - run: npm run test:campaign-reliability-browser
       - if: always()
         run: npm run test:assistant-workspace-browser
@@ -28,3 +38,7 @@ jobs:
         run: npm run test:studio-browser
       - if: always()
         run: npm run test:pricing-billing
+      - if: always()
+        run: npm run test:assistant-workspace
+      - if: always()
+        run: npm run test:assistant-messaging
