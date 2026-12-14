@@ -1,0 +1,33 @@
+name: Synthetic subscriber acceptance
+on:
+  push:
+    branches: [codex/qa-94-97-98-99-synthetic]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --prefer-offline
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --no-save playwright@1.56.1 axe-core@4.10.2
+          ln -s "$RUNNER_TEMP/qa/node_modules/playwright" node_modules/playwright
+          ln -s "$RUNNER_TEMP/qa/node_modules/axe-core" node_modules/axe-core
+          sudo ln -sf "$(which google-chrome)" /usr/bin/chromium
+          mkdir -p .next/static/css
+          node <<'NODE'
+          const fs=require('fs'), from='app/globals.css'
+          require('postcss')([require('@tailwindcss/postcss')()]).process(fs.readFileSync(from,'utf8'),{from}).then(r=>fs.writeFileSync('.next/static/css/app.css',r.css+'\n'+fs.readFileSync('components/branding/workspace-branding.css','utf8')))
+          NODE
+      - run: node scripts/assistant-operating.test.cjs
+      - if: always()
+        run: timeout 100 node scripts/synthetic-journey.cjs
+      - if: always()
+        run: timeout 200 npm run test:assistant-workspace-browser

@@ -24,6 +24,7 @@ import { WorkspaceIcon } from "./workspace-icon";
 import { SourceResults } from "./source-results";
 import {
   workspaceActions,
+  wouldReplaceDraft,
   capabilityInformation,
   conversationId,
   conversationPointerKey,
@@ -449,11 +450,22 @@ export function OperatingAssistant({
     } finally { setBusy(false); }
   }
   function choosePrompt(prompt: string) {
-    if (legacyOpen) onReturn?.();
-    setCommand(prompt);
-    panel.current
-      ?.querySelector<HTMLTextAreaElement>('[aria-label="Assistant command"]')
-      ?.focus();
+    if (busy || dictationBusy) return;
+    const apply = () => {
+      if (legacyOpen) onReturn?.();
+      setCommand(prompt);
+      requestAnimationFrame(() => panel.current
+        ?.querySelector<HTMLTextAreaElement>('[aria-label="Assistant command"]')
+        ?.focus());
+    };
+    if (wouldReplaceDraft(command, prompt)) {
+      setConfirmation({
+        message: "Replace your unsent text with this suggestion? Cancel to keep your draft.",
+        accept: apply,
+      });
+      return;
+    }
+    apply();
   }
   function openConcierge() {
     if (dictationBusy) {
@@ -915,9 +927,9 @@ export function OperatingAssistant({
                     : `Context: ${section}`}
                 </span>
                 <button
-                  disabled={busy}
+                  disabled={busy || dictationBusy}
                   onClick={() =>
-                    setCommand(
+                    choosePrompt(
                       workspaceActions.find((a) => a.id === "search")!.prompt,
                     )
                   }
