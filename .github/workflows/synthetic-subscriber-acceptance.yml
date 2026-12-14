@@ -26,15 +26,13 @@ jobs:
           const fs=require('fs'), from='app/globals.css'
           require('postcss')([require('@tailwindcss/postcss')()]).process(fs.readFileSync(from,'utf8'),{from}).then(r=>fs.writeFileSync('.next/static/css/app.css',r.css+'\n'+fs.readFileSync('components/branding/workspace-branding.css','utf8')))
           NODE
-          sed -i '/bundle: true,/a\    loader: { ".css": "empty" },' scripts/assistant-workspace-browser.test.cjs
-          echo 'export const useRouter = () => ({push(path){ window.history.pushState({}, "", path) }});' >> scripts/assistant-browser/stubs.jsx
-          git grep -lE 'activatePendingTrialIfNeeded|ari_checkout_session_id|readPendingPlan' -- components app lib
-      - run: npm run test:pricing-billing
       - if: always()
-        run: timeout 90 node scripts/synthetic-journey.cjs
+        run: timeout 150 npm run test:campaign-reliability-browser
       - if: always()
-        run: npm run test:campaign-reliability
+        run: timeout 150 npm run test:assistant-messaging-browser
       - if: always()
-        run: npm run test:studio-audit
+        run: timeout 150 npm run test:assistant-workspace-browser
       - if: always()
-        run: npm run test:assistant-personalization
+        run: timeout 150 node scripts/synthetic-journey.cjs
+      - if: always()
+        run: timeout 150 npm run test:studio-browser

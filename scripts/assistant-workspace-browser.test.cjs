@@ -13,6 +13,7 @@ const fs = require("node:fs"),
   const build = await esbuild.build({
     entryPoints: [path.join(fixture, "entry.jsx")],
     bundle: true,
+    loader: { ".css": "empty" },
     write: false,
     jsx: "automatic",
     tsconfig: path.join(root, "tsconfig.json"),
@@ -603,10 +604,7 @@ const fs = require("node:fs"),
       await page
         .getByRole("button", { name: "Prepare edited preview", exact: true })
         .click();
-      await page
-        .locator(".assistant-preview")
-        .getByText("A warmer synthetic message.", { exact: false })
-        .count();
+      await page.locator(".assistant-preview").getByText("A warmer synthetic message.", { exact: false }).first().waitFor();
       checks++;
       assert.equal(
         await page
@@ -631,6 +629,9 @@ const fs = require("node:fs"),
           .count(),
         0,
       );
+      checks++;
+      const approval = writes.filter(w => w.path === "/api/assistant/approve" && w.method === "POST").at(-1);
+      assert.equal(proposals.get(approval.body.proposalId).action.steps[0].description, "A warmer synthetic message. Reply STOP to opt out.");
       checks++;
       await page.addInitScript(() => {
         window.__welcomeFlashed = false;
@@ -661,6 +662,8 @@ const fs = require("node:fs"),
         await page
           .getByRole("button", { name: "History", exact: true })
           .click();
+      assert.equal(await page.locator('.aw-shortcuts a[href="/dashboard/campaigns"]').count(), 1);
+      checks++;
       const olderId = "11111111-1111-4111-8111-111111111111";
       chats.set(sessionOwner + olderId, [{ role: "user", content: "Older conversation to organize" }]);
       await page.getByRole("button", { name: "Refresh history", exact: true }).click();

@@ -116,7 +116,13 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
   // After pay-then-signup: attach Stripe session to this user once
   useEffect(() => {
     if (!settings || internalAccess || claimAttempted.current || typeof window === "undefined") return;
-    const sessionId = window.sessionStorage.getItem("ari_checkout_session_id");
+    let sessionId: string | null;
+    try {
+      sessionId = window.sessionStorage.getItem("ari_checkout_session_id");
+    } catch {
+      // No stored checkout can be recovered when browser storage is denied.
+      return;
+    }
     if (!sessionId) return;
     claimAttempted.current = true;
 
@@ -133,7 +139,7 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
             planPrice?: number;
             trialing?: boolean;
           };
-          window.sessionStorage.removeItem("ari_checkout_session_id");
+          try { window.sessionStorage.removeItem("ari_checkout_session_id"); } catch { /* optional cache */ }
           clearPendingPlan();
           if (data.planId && data.trialing) {
             handleTrialClaimSuccess({

@@ -24,7 +24,7 @@ const { chromium } = localRequire("playwright"),
     tsconfig: root + "/tsconfig.json",
     define: { "process.env.NODE_ENV": '"development"', "process.env": "{}" },
     alias: {
-      "next/navigation": root + "/scripts/assistant-browser/stubs.jsx",
+      "next/navigation": root + "/scripts/assistant-workspace/stubs.jsx",
       "@clerk/nextjs": root + "/scripts/assistant-browser/stubs.jsx",
     },
   });
@@ -129,7 +129,7 @@ const { chromium } = localRequire("playwright"),
                 : "Draft an email to Jordan about Friday.",
             );
           await page
-            .getByRole("button", { name: "Prepare response", exact: true })
+            .getByRole("button", { name: "Send message", exact: true })
             .click();
           const send = page.getByRole("button", {
             name: "Approve & send this message",
