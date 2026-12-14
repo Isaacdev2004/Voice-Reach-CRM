@@ -8,13 +8,14 @@ const campaign=bundle("import './scripts/campaign-reliability/entry.jsx'","scrip
 let account=structuredClone(require('./campaign-audit/harness.cjs').fixture().load('lib/settings/defaults.ts').DEFAULT_SETTINGS);
 const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
 try{
+ let interrupted=false;
  const p=await b.newPage({viewport:{width:390,height:844}}),origin='http://localhost:9191',claims=[],errors=[];
  p.setDefaultTimeout(7000);
  p.on('pageerror',e=>{console.error('Page error',e.message);errors.push(e.message)});
  await p.route('**/*',async r=>{
    const req=r.request(),url=new URL(req.url()),s=url.pathname;
    if(url.origin!==origin)return r.abort();
-   if(s==='/api/billing/start-trial'){claims.push(req.postDataJSON());return r.fulfill({json:{trialing:true,planId:claims.at(-1).planId}})}
+   if(s==='/api/billing/start-trial'){if(interrupted)return r.fulfill({status:503,json:{error:"Unavailable"}});claims.push(req.postDataJSON());return r.fulfill({json:{trialing:true,planId:claims.at(-1).planId}})}
    if(s==='/api/settings'){if(req.method()==='POST')account=req.postDataJSON().settings;return r.fulfill({json:{settings:account,email:'new@example.test',billingVerification:{verified:true,status:'trialing'}}})}
    if(s.startsWith('/api/'))return r.fulfill({json:{success:true,steps:[],kit:{},data:[]}});
    if(s==='/app.js'){const ref=req.headers().referer||'';return r.fulfill({contentType:'text/javascript',body:ref.includes('/dashboard/settings')?settings:ref.includes('/dashboard/campaigns')?campaign:app})}
@@ -32,6 +33,19 @@ try{
   assert.deepEqual(claims.at(-1),{planId:plan,billingPeriod:billing});console.log('PASS signup',plan,billing);
  }
  assert.equal(claims.length,6);
+ interrupted=true;
+ await p.goto(origin+'/sign-up?plan=pro&billing=yearly');
+ const failed=p.waitForResponse(r=>r.url().endsWith('/api/billing/start-trial') && r.status()===503);
+ await p.getByRole('button',{name:'Synthetic signup'}).click();
+ await failed;
+ assert.deepEqual(await p.evaluate(()=>[localStorage.getItem('ari_pending_plan'),localStorage.getItem('ari_pending_billing_period')]),['pro','yearly']);
+ interrupted=false;
+ await p.reload();
+ await p.getByRole('button',{name:'Synthetic signup'}).click();
+ await p.waitForFunction(()=>!localStorage.getItem('ari_pending_plan'));
+ assert.equal(claims.length,7);
+ assert.deepEqual(claims.at(-1),{planId:'pro',billingPeriod:'yearly'});
+ console.log('PASS interrupted trial retains plan and period for recovery');
  await p.goto(origin+'/dashboard/settings');
  const edit=p.getByRole('button',{name:'Edit profile',exact:true});
  await edit.click();const name=p.getByLabel('Full name',{exact:true});
