@@ -5,6 +5,7 @@ import { CustomerCareConsent } from "./customer-care-consent";
 import { LuxuryCard } from "@/components/crm/luxury-card";
 
 const labels = {
+  agent_check_in: "Agent check-in",
   appointment_reminder: "Appointment confirmation",
   inquiry_follow_up: "Requested information follow-up",
   transaction_update: "Transaction status update",
@@ -30,19 +31,32 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(url, { signal, cache: "no-store" });
-    if (response.status === 404) return;
+    if (response.status === 404) { if (!signal?.aborted) setHistory(null); return; }
     if (!response.ok) throw new Error("Customer Care history is temporarily unavailable.");
     const data: History = await response.json();
     if (!signal?.aborted) setHistory(data);
   }, [url]);
 
   useEffect(() => {
+    setHistory(null); setChoice(""); setReview(null); setNotice("");
     const controller = new AbortController();
     void refresh(controller.signal).catch(() => {
       if (!controller.signal.aborted) setNotice("Customer Care history is temporarily unavailable.");
     });
     return () => controller.abort();
   }, [refresh]);
+
+  const pending = history?.outbound.some(row =>
+    ["Submitted","Sent","Awaiting reconciliation"].includes(row.status) &&
+    Date.parse(row.created_at) > Date.now() - 300_000);
+  useEffect(() => {
+    if (!pending) return;
+    const controller = new AbortController();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh(controller.signal).catch(() => undefined);
+    }, 10_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [pending, refresh]);
 
   const option = history?.options.find((item) => `${item.purpose}:${item.contextId}` === choice);
   const unread = history?.messages.filter((message) => message.unread) ?? [];
@@ -72,7 +86,7 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
       }
       if (action === "review") setReview(result);
       else {
-        if (action === "send") setNotice("Message submitted. Refresh to check delivery.");
+        if (action === "send") setNotice("Message submitted. Checking delivery automatically.");
         await refresh().catch(() => undefined);
       }
     } catch {
@@ -99,7 +113,7 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
   return (
     <LuxuryCard>
       <h2>Customer Care SMS</h2>
-      {history && <CustomerCareConsent contactId={contactId}/> }
+      {history && <CustomerCareConsent key={contactId} contactId={contactId} onChange={() => { setReview(null); void refresh().catch(() => setNotice("Refresh to see updated permissions.")); }}/> }
       {notice && <p role="status">{notice}</p>}
       {history && (
         <>
@@ -126,7 +140,7 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
                   setChoice(event.target.value);
                   setReview(null);
                 }}>
-                  <option value="">Choose a service record</option>
+                  <option value="">Choose a message</option>
                   {history.options.map((item) => (
                     <option key={`${item.purpose}:${item.contextId}`} value={`${item.purpose}:${item.contextId}`}>
                       {labels[item.purpose]} · {new Date(item.date).toLocaleDateString()}

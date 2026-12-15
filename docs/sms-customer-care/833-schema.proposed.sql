@@ -136,7 +136,7 @@ begin
  if found then if existing->>'reference' is distinct from p_reference then raise exception 'CARE_REVIEW_CONFLICT';end if;return false;end if;
  if p_decision='approve' then
   if e.metadata->>'service' is distinct from 'true' or e.metadata->>'marketing' is distinct from 'false' or e.metadata->>'verificationSid' is distinct from a.tollfree_verification_sid
-   or (e.metadata->>'capturedAt')::timestamptz>now() or coalesce(length(trim(e.metadata->>'permissionProof')),0)<8 or coalesce(length(trim(e.metadata->>'phoneControlEvidence')),0)<8 or coalesce(length(trim(e.metadata->>'confirmationEvidence')),0)<8
+   or (e.metadata->>'capturedAt')::timestamptz>now() or coalesce(length(trim(e.metadata->>'permissionProof')),0)<8 or coalesce(length(trim(e.metadata->>'confirmationEvidence')),0)<8
    or exists(select 1 from public.contacts where owner_id=p_owner and id=p_contact and (coalesce(dnc,false) or coalesce(opt_out_requested,false)))
    or exists(select 1 from public.isv_sms_suppressions where owner_id=p_owner and business_id=a.business_id and phone=e.metadata->>'phone')
    or exists(select 1 from public.communication_suppressions where owner_id=p_owner and phone=e.metadata->>'phone' and channel='sms')

@@ -33,8 +33,8 @@ No synthetic event is to be inserted in Production without its own authorized ac
 - Contact Detail -> Customer Care SMS -> Consent evidence records documented web/CRM checkbox,
   verbal or written opt-in references and actual capture time. Optional service checkbox starts off.
   It never grants marketing or sends a confirmation. Public service/marketing preferences are unchanged.
-- Evidence initially remains unverified. The pinned owner separately reviews the actual permission,
-  phone-control and applicable confirmation proof and records an evidence reference/attestation.
+- Evidence initially remains unverified. The pinned owner separately reviews the number-specific permission
+  and applicable confirmation proof and records an evidence reference/attestation.
   Only then does the existing service-consent ledger receive a sender/HH/contact/phone-bound grant.
   Human review is not represented as automated verification of an arbitrary document reference.
 - Reject/revoke append history and suppress SMS. Old evidence cannot undo withdrawal/STOP. Approval
@@ -122,7 +122,7 @@ live messages to this test without another explicit scope/cost approval. Synthet
 - Designated controlled recipient/carrier/country, actual owned appointment and exact approved reply text.
   Do not run a paid Lookup request just to identify the carrier. Use owner information or existing logs.
 - Actual no-MG STOP/HELP/START response behavior/text, number of acknowledgments and which are billable.
-  Exact submitted confirmation text and actual recipient consent/phone-control/confirmation evidence.
+  Exact submitted confirmation text and actual recipient consent and confirmation evidence.
 - Effective historical SMS delivery callback if exposed in existing 833 Message Details/Request Inspector.
   This is not the phone number's voice StatusCallback. If the original field is unavailable, report that;
   future Customer Care callbacks are explicit per-message and do not alter existing760/voice routing.
@@ -147,3 +147,5 @@ routing reconciliation rather than silently replacing833. PR87's internal entitl
 **Recommendation: NO-GO for live sending or routing now.** The provider approval is accepted; missing
 technical deployment/binding, real consent/acknowledgment/cost evidence and explicit owner approvals
 are the remaining gates. No new brand, campaign, number, provider service or billing change is needed.
+
+MyARI does not require carrier-account screenshots, phone bills or uploads for any subscriber, consent review or internal test. Use sender-specific permission tied to the number and applicable confirmation history. If a provider independently requires verification, use its least intrusive accepted process. Never use the local simulation as proof of live delivery or consent.

@@ -80,7 +80,7 @@ export const POST = withApiHandler(async (request) => {
     );
   try {
     const saved = await saveMessagingSetup(owner, parsed.data);
-    if (process.env.MANAGED_SMS_REGISTRATION_ENABLED === "true")
+    if (saved.setup.channels.includes("sms") && process.env.MANAGED_SMS_REGISTRATION_ENABLED === "true")
       await submitRegistration(owner, saved.setup, saved.version);
     return apiOk({ saved, sendingEnabled: false, provisioningEnabled: false });
   } catch {

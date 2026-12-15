@@ -8,10 +8,11 @@ import { renderOwnerServiceMessage, type OwnerServiceContext } from "@/lib/messa
 import { loadWorkspaceSettings } from "@/lib/settings/load-workspace";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { customerCareSender, inboundCustomerCareAccount } from "./customer-care";
+import { agentCheckIn } from "./agent-check-in";
 import { finishSms, resolveCredential } from "./service";
 
 const verification = customerCareSender.verificationSid;
-type Context = OwnerServiceContext & { ownerId: string; contactId: string };
+type Context = (OwnerServiceContext | { purpose: "agent_check_in"; contextId: string }) & { ownerId: string; contactId: string };
 
 export async function customerCareReview(input: Context) {
   if (input.ownerId !== customerCareSender.ownerId) throw Error("Workspace unavailable");
@@ -23,7 +24,17 @@ export async function customerCareReview(input: Context) {
   ]);
   const recipient = normalizeE164(contact.data?.phone ?? "");
   if (contact.error || !recipient || !/^\+1[0-9]{10}$/.test(recipient)) throw Error("Invalid contact");
-  const rendered = await renderOwnerServiceMessage(input, recipient);
+  let rendered: { body:string; contextVersion:string };
+  if (input.purpose === "agent_check_in") {
+    const grant = await agentCheckIn(input.ownerId, input.contactId, recipient, assignment.data?.business_id);
+    if (!grant || input.contextId !== grant.contextId) throw Error("No current check-in permission");
+    rendered = {
+      body: `${customerCareSender.legalName}: Do you need help with your real estate search? Reply with your question. Reply STOP to opt out or HELP for help.`,
+      contextVersion: grant.contextId,
+    };
+  } else {
+    rendered = await renderOwnerServiceMessage(input, recipient);
+  }
   const body = rendered.body;
   const segments = smsSegments(body);
   const sender = assignment.data;
@@ -57,7 +68,7 @@ export async function customerCareReview(input: Context) {
     const [policy, consent, suppressed, managedSuppression, existing, settings, sharedHold] = await Promise.all([
       db.from("customer_care_sms_policy").select("enabled,expires_at,opening_month,account_sid,phone_sid,service_sid,test_only,test_contact_id,test_operation_key,test_payload_hash,test_total_micros")
         .eq("owner_id", input.ownerId).eq("assignment_id", sender.id).maybeSingle(),
-      db.from("isv_sms_consent").select("status,source,proof_reference,disclosure_version,captured_at")
+      db.from("isv_sms_consent").select("id,status,source,proof_reference,disclosure_version,captured_at")
         .eq("owner_id", input.ownerId).eq("business_id", sender.business_id).eq("contact_id", input.contactId)
         .eq("phone", recipient).eq("tollfree_verification_sid", verification).eq("purpose", "service")
         .order("captured_at", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -73,6 +84,7 @@ export async function customerCareReview(input: Context) {
     if (sharedHold || suppressed.error || managedSuppression.error || suppressed.data?.length || managedSuppression.data?.length)
       issue = "SMS suppression prevents delivery or could not be verified.";
     else if (consent.error || consent.data?.status !== "granted" ||
+        (input.purpose === "agent_check_in" && consent.data.id !== input.contextId) ||
         consent.data.source !== "verified_customer_care_confirmation" ||
         !consent.data.proof_reference?.trim() || !consent.data.disclosure_version?.trim() ||
         !(Date.parse(consent.data.captured_at) <= Date.now()))
