@@ -253,6 +253,33 @@ function setup() {
   const activate=f.load('lib/billing/activate-trial-client.ts');
   assert.equal(await activate.activatePendingTrialIfNeeded(),true);
   assert.equal(requestBody.billingPeriod,'yearly');assert.equal(requestBody.planId,'pro');
+  const successFetch = global.fetch;
+  for (const [plan, period] of [["growth", "yearly"], ["pro", "monthly"]]) {
+    pending.rememberPendingPlan("pro", "yearly");
+    let finish;
+    global.fetch = () => new Promise(resolve => { finish = resolve; });
+    const earlier = activate.activatePendingTrialIfNeeded();
+    pending.rememberPendingPlan(plan, period);
+    finish(Response.json({ planId: "pro", trialing: true }));
+    assert.equal(await earlier, true);
+    assert.equal(pending.readPendingPlan(), plan);
+    assert.equal(pending.readPendingBillingPeriod(), period);
+  }
+  for (const fail of [
+    async () => { throw new Error("Offline"); },
+    async () => new Response("invalid JSON"),
+    async () => Response.json({}),
+    async () => new Response(null, { status: 503 }),
+  ]) {
+    pending.rememberPendingPlan("growth", "yearly");
+    let attempts = 0;
+    global.fetch = () => { attempts++; return fail(); };
+    assert.equal(await activate.activatePendingTrialIfNeeded(), false);
+    assert.equal(attempts, 1);
+    assert.equal(pending.readPendingPlan(), "growth");
+    assert.equal(pending.readPendingBillingPeriod(), "yearly");
+  }
+  global.fetch = successFetch;
   const normal = global.window.localStorage;
   for (const mode of ["quota", "blocked", "session-only"]) {
     const tab = new Map();
