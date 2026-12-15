@@ -342,6 +342,36 @@ const { fixture } = require("./campaign-audit/harness.cjs");
     return { data: true, error: null };
   };
   try {
+    // No appointment, inquiry or transaction is read for this scoped check-in.
+    const checkIn = {action:"review", purpose:"agent_check_in", contextId:f.id(697)};
+    const grant = f.tables.isv_sms_consent[0];
+    const original = {...grant};
+    const oldAudit = f.tables.audit_logs;
+    const receipt = f.id(698);
+    const meta = {phone:careFields.From, service:true, marketing:false, capturedAt:grant.captured_at,
+      verificationSid:customer.verificationSid, disclosureVersion:grant.disclosure_version};
+    const common = {owner_id:customer.ownerId,entity_id:ownContactId,entity_type:"customer_care_consent"};
+    f.tables.audit_logs = [
+      {...common,id:receipt,action:"CUSTOMER_CARE_EVIDENCE_RECORDED",metadata:meta},
+      {...common,id:checkIn.contextId,action:"CUSTOMER_CARE_CONSENT_REVIEWED",
+        metadata:{receiptId:receipt,decision:"approve",phone:careFields.From}},
+    ];
+    grant.id=checkIn.contextId;
+    grant.proof_reference="customer-care-audit:"+grant.id;
+    ok((await postHistory(checkIn)).status===409);
+    meta.agentCheckIn=true;
+    ok((await postHistory({...checkIn,contextId:f.id(699)})).status===409);
+    const approvedCheckIn = await (await postHistory(checkIn)).json();
+    ok(approvedCheckIn.confirmation && approvedCheckIn.body.includes("Reply STOP"));
+    ok((await (await contactHistory(ownContactId)).json()).options.some(o=>o.purpose==="agent_check_in"));
+    f.tables.audit_logs[0].owner_id="other";
+    ok((await postHistory(checkIn)).status===409);
+    f.tables.audit_logs[0].owner_id=customer.ownerId;
+    grant.status="revoked";
+    ok((await postHistory({...checkIn,action:"send",confirmation:approvedCheckIn.confirmation})).status===409);
+    ok(outboundCalls===0);
+    f.tables.isv_sms_consent=[original];
+    f.tables.audit_logs=oldAudit || [];
     const result = await postHistory({ action: "review", ...context });
     const preview = await result.json();
     if (!preview.confirmation) throw Error(JSON.stringify(preview));

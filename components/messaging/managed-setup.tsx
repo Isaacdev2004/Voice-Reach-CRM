@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import { SmsPractice } from "./sms-practice";
 import type { MessagingSetup } from "@/lib/messaging/setup-schema";
 const EMPTY = {
   businessName: "",
@@ -12,7 +13,7 @@ const EMPTY = {
   address: "",
   country: "US" as const,
   businessType: "registered_business" as const,
-  channels: ["sms", "email"] as MessagingSetup["channels"],
+  channels: ["sms"] as MessagingSetup["channels"],
   useCase: "",
   consentDescription: "",
   consentAcknowledged: false,
@@ -75,9 +76,12 @@ export function ManagedMessagingSetup() {
       if (!r.ok) throw Error();
       const data = await r.json();
       setSnapshot((old) => (old ? { ...old, saved: data.saved } : old));
-      setNotice(
-        "Your setup details are saved. MyARI review is pending; sending remains disabled.",
-      );
+      setNotice("Your setup details are saved.");
+      const refreshed = await fetch("/api/messaging/setup", { cache: "no-store" })
+        .then(response => response.ok ? response.json() : null)
+        .catch(() => null);
+      if (refreshed) setSnapshot(refreshed);
+      else setNotice("Your setup details are saved. Reload to check current sender status.");
     } catch {
       setNotice(
         "We could not save these details. Your entries are still here; check the fields and retry.",
@@ -105,7 +109,8 @@ export function ManagedMessagingSetup() {
         required
         type={type}
         value={form[name]}
-        maxLength={name.includes("Url") || name === "website" ? 500 : 300}
+        autoComplete={({ businessPhone: "tel", businessEmail: "email", agentName: "name", businessName: "organization", address: "street-address", website: "url", privacyUrl: "off", termsUrl: "off" })[name]}
+        maxLength={name.includes("Url") || name === "website" ? 500 : name === "businessEmail" ? 254 : name === "address" ? 300 : 160}
         onChange={(e) => setForm({ ...form, [name]: e.target.value })}
         className="min-h-11 rounded-xl border border-outline-variant/30 bg-white px-3 py-2 focus:outline-2 focus:outline-rose-gold"
       />
@@ -118,7 +123,7 @@ export function ManagedMessagingSetup() {
           MyARI managed messaging
         </p>
         <h1 className="mt-2 font-serif text-3xl text-ink sm:text-4xl">
-          Your voice. Beautifully connected.
+          Set up messaging
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-text">
           Tell us about your business. MyARI manages provider setup and sender
@@ -161,6 +166,7 @@ export function ManagedMessagingSetup() {
           authorized business is the sender.
         </p>
       </section>
+      <SmsPractice />
       <form
         onSubmit={save}
         className="rounded-2xl border border-outline-variant/20 bg-white p-5 sm:p-6"
@@ -214,6 +220,8 @@ export function ManagedMessagingSetup() {
               <option value="brokerage">Brokerage</option>
             </select>
           </label>
+          <details className="space-y-3">
+            <summary className="cursor-pointer text-sm font-medium">Additional registration details (optional)</summary>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm">
               Brokerage affiliation (optional)
@@ -260,6 +268,7 @@ export function ManagedMessagingSetup() {
               className="rounded-xl border p-3"
             />
           </label>
+          </details>
           <fieldset>
             <legend className="mb-2 text-sm">
               Channels you would like to use
@@ -328,7 +337,7 @@ export function ManagedMessagingSetup() {
               className="mt-1"
             />
             I will send only with appropriate permission, respect opt-outs and
-            complete MyARI’s sender-registration review before sending.
+            use only my approved sender and registered message types.
           </label>
           <p className="text-sm text-slate-text">
             Provider registration, dedicated-number and carrier charges will be

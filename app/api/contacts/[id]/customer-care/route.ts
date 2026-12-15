@@ -1,3 +1,4 @@
+import { agentCheckIn } from "@/lib/messaging/isv/agent-check-in";
 import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
 import { requireUserId } from "@/lib/auth";
 import { normalizeE164 } from "@/lib/communications/inbound";
@@ -19,7 +20,7 @@ export const GET = withApiHandler<Route>(async (_request, context) => {
 
   const [contact, assignment] = await Promise.all([
     db.from("contacts").select("phone,dnc,opt_out_requested").eq("owner_id", owner).eq("id", id).maybeSingle(),
-    db.from("isv_sms_assignments").select("id").eq("owner_id", owner)
+    db.from("isv_sms_assignments").select("id,business_id").eq("owner_id", owner)
       .eq("from_number", customerCareSender.number).eq("active", true).maybeSingle(),
   ]);
   if (contact.error || assignment.error) return unavailable();
@@ -53,13 +54,14 @@ export const GET = withApiHandler<Route>(async (_request, context) => {
 
   const rows = dispatches.data ?? [];
   const sids = rows.flatMap((row) => row.provider_sid ? [row.provider_sid] : []);
-  const [stored, receipts] = await Promise.all([
+  const [stored, receipts, checkIn] = await Promise.all([
     rows.length ? db.from("customer_care_sms_messages").select("operation_key,body")
       .eq("owner_id", owner).in("operation_key", rows.map((r) => r.operation_key)) : { data: [], error: null },
     sids.length ? db.from("isv_webhook_receipts").select("event_sid,event_kind")
       .eq("owner_id", owner).in("event_sid", sids)
       .in("event_kind", ["delivery:delivered", "delivery:sent", "delivery:undelivered", "delivery:failed", "delivery:canceled"])
       : { data: [], error: null },
+    agentCheckIn(owner, id, phone ?? "", assignment.data.business_id),
   ]);
   const recorded = new Set(read.data?.map((row) => row.message_sid));
   return apiOk({
@@ -82,6 +84,7 @@ export const GET = withApiHandler<Route>(async (_request, context) => {
       };
     }),
     options: [
+      ...(checkIn ? [checkIn] : []),
       ...(appointments.data ?? []).map((row) => ({ purpose: "appointment_reminder", contextId: row.id, date: row.starts_at })),
       ...(inquiries.data ?? []).map((row) => ({ purpose: "inquiry_follow_up", contextId: row.id, date: row.received_at })),
       ...(transactions.data ?? []).map((row) => ({ purpose: "transaction_update", contextId: row.id, date: row.updated_at })),
@@ -90,9 +93,12 @@ export const GET = withApiHandler<Route>(async (_request, context) => {
   });
 });
 
+const CareContext = ServiceContext.extend({
+  purpose: z.union([ServiceContext.shape.purpose, z.literal("agent_check_in")]),
+});
 const post = z.discriminatedUnion("action", [
-  ServiceContext.extend({ action: z.literal("review") }),
-  ServiceContext.extend({ action: z.literal("send"), confirmation: z.string().max(80) }),
+  CareContext.extend({ action: z.literal("review") }),
+  CareContext.extend({ action: z.literal("send"), confirmation: z.string().max(80) }),
   z.object({ action: z.literal("read"), messages: z.array(z.string().regex(/^SM[0-9a-f]{32}$/i)).min(1).max(50) }).strict(),
 ]);
 

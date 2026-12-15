@@ -5,6 +5,7 @@ import { CustomerCareConsent } from "./customer-care-consent";
 import { LuxuryCard } from "@/components/crm/luxury-card";
 
 const labels = {
+  agent_check_in: "Agent check-in",
   appointment_reminder: "Appointment confirmation",
   inquiry_follow_up: "Requested information follow-up",
   transaction_update: "Transaction status update",
@@ -21,6 +22,10 @@ type History = {
 type Review = { recipient: string; sender: string; body: string; segments: number; issue: string; confirmation: string | null };
 
 export function CustomerCareHistory({ contactId }: { contactId: string }) {
+  return <ContactThread key={contactId} contactId={contactId} />;
+}
+
+function ContactThread({ contactId }: { contactId: string }) {
   const url = `/api/contacts/${encodeURIComponent(contactId)}/customer-care`;
   const [history, setHistory] = useState<History | null>(null);
   const [notice, setNotice] = useState("");
@@ -30,7 +35,7 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(url, { signal, cache: "no-store" });
-    if (response.status === 404) return;
+    if (response.status === 404) { if (!signal?.aborted) setHistory(null); return; }
     if (!response.ok) throw new Error("Customer Care history is temporarily unavailable.");
     const data: History = await response.json();
     if (!signal?.aborted) setHistory(data);
@@ -43,6 +48,19 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
     });
     return () => controller.abort();
   }, [refresh]);
+
+  const pending = history?.outbound.find(row =>
+    ["Submitted","Sent","Awaiting reconciliation"].includes(row.status))?.created_at;
+  useEffect(() => {
+    if (!pending || !(Date.parse(pending) > Date.now() - 300_000)) return;
+    const controller = new AbortController();
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      if (++attempts >= 30) window.clearInterval(timer);
+      if (!document.hidden) void refresh(controller.signal).catch(() => undefined);
+    }, 10_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [pending, refresh]);
 
   const option = history?.options.find((item) => `${item.purpose}:${item.contextId}` === choice);
   const unread = history?.messages.filter((message) => message.unread) ?? [];
@@ -72,7 +90,7 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
       }
       if (action === "review") setReview(result);
       else {
-        if (action === "send") setNotice("Message submitted. Refresh to check delivery.");
+        if (action === "send") setNotice("Message submitted. Checking delivery automatically.");
         await refresh().catch(() => undefined);
       }
     } catch {
@@ -99,7 +117,7 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
   return (
     <LuxuryCard>
       <h2>Customer Care SMS</h2>
-      {history && <CustomerCareConsent contactId={contactId}/> }
+      {history && <CustomerCareConsent key={contactId} contactId={contactId} onChange={() => { setReview(null); void refresh().catch(() => setNotice("Refresh to see updated permissions.")); }}/> }
       {notice && <p role="status">{notice}</p>}
       {history && (
         <>
@@ -126,7 +144,7 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
                   setChoice(event.target.value);
                   setReview(null);
                 }}>
-                  <option value="">Choose a service record</option>
+                  <option value="">Choose a message</option>
                   {history.options.map((item) => (
                     <option key={`${item.purpose}:${item.contextId}`} value={`${item.purpose}:${item.contextId}`}>
                       {labels[item.purpose]} · {new Date(item.date).toLocaleDateString()}
@@ -143,7 +161,7 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
               <p>{review.body}</p>
               {review.issue && <p>{review.issue}</p>}
               {review.confirmation && !history.optedOut && (
-                <button type="button" disabled={busy} onClick={() => void run("send")}>Confirm and send</button>
+                <button type="button" disabled={busy || !option} onClick={() => void run("send")}>Confirm and send</button>
               )}
               <button type="button" disabled={busy} onClick={() => setReview(null)}>Cancel review</button>
             </section>

@@ -352,6 +352,7 @@ const { PGlite } = require(
   ok(responses.every((r) => !r[0].ok));
   await db.exec(fs.readFileSync(path.join(__dirname, "../docs/sms-customer-care/00_tollfree_compatibility.sql"), "utf8"));
   await db.exec(fs.readFileSync(path.join(__dirname, "../docs/sms-customer-care/833-schema.proposed.sql"), "utf8"));
+  await db.exec(fs.readFileSync(path.join(__dirname, "../docs/sms-customer-care/04-consent-review.sql"), "utf8"));
   const careOwner = "user_3K3RSKGuUrGj35waMWovWke7S9K";
   const careAccount = "AC"+"b".repeat(32);
   const carePhoneSid = "PN38f7779bb9d566b26a53380074699028";
@@ -407,7 +408,7 @@ const { PGlite } = require(
   const careContact=id(125),carePhone='+14075550125',receipt=id(130);
   await q("insert into contacts(id,owner_id,phone) values($1,$2,$3)",[careContact,careOwner,carePhone]);
   await q("update isv_sms_assignments set verification_source='twilio_console_review' where owner_id=$1",[careOwner]);
-  const evidence={phone:carePhone,service:true,marketing:false,verificationSid:verification,capturedAt:new Date(Date.now()-60000).toISOString(),permissionProof:'SYNTHETIC recorded opt-in',phoneControlEvidence:'SYNTHETIC phone evidence',confirmationEvidence:'SYNTHETIC existing confirmation',disclosureVersion:'v1'};
+  const evidence={phone:carePhone,service:true,marketing:false,verificationSid:verification,capturedAt:new Date(Date.now()-60000).toISOString(),permissionProof:'SYNTHETIC recorded opt-in',confirmationEvidence:'SYNTHETIC existing confirmation',disclosureVersion:'v1'};
   await q("insert into audit_logs(id,owner_id,entity_id,entity_type,action,metadata) values($1,$2,$3,'customer_care_consent','CUSTOMER_CARE_EVIDENCE_RECORDED',$4)",[receipt,careOwner,careContact,evidence]);
   const review=(actor=careOwner,decision='approve',ref='SYNTHETIC reviewed evidence')=>q('select customer_care_consent_review($1,$2,$3,$4,$5) ok',[actor,careContact,receipt,decision,ref]);
   await db.exec('set role service_role');ok((await review())[0].ok);ok(!(await review())[0].ok);

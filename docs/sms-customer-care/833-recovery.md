@@ -6,7 +6,7 @@ The verified phone has NO Messaging Service. Direct From/PN routing is used, no 
 Console-review evidence is narrowly restricted to this owner/AC/PN/HH; ordinary A2P requirements remain.
 
 The operational Contact Detail evidence panel records unverified service evidence, then requires an
-explicit owner review of actual permission, phone-control and applicable confirmation proof. Review/
+explicit owner review of actual number-specific permission and applicable confirmation proof. Review/
 revocation reuses the existing consent/suppression/audit ledgers. No public preference is promoted,
 marketing is never granted, and no opt-in confirmation or other SMS is automatically sent.
 

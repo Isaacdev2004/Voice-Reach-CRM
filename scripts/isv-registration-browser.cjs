@@ -152,7 +152,19 @@ const esbuild = require("esbuild"),
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+      const previousPosts = posts;
+      ok(await page.locator('input[type=file]').count() === 0);
+      await page.getByText("Try SMS without sending", { exact:true }).click();
+      await page.getByRole("button", { name:"Simulate HELP" }).click();
+      await page.getByText("Simulated help request.", { exact:false }).waitFor();
+      await page.getByRole("button", { name:"Simulate STOP" }).click();
+      ok(await page.getByRole("button", { name:"Simulate HELP" }).isDisabled());
+      await page.getByRole("button", { name:"Reset simulation" }).click();
+      ok(await page.getByRole("button", { name:"Simulate HELP" }).isEnabled());
+      ok(posts === previousPosts);
+      ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (width === 1440) {
+        await page.getByText("Additional registration details (optional)").click();
         for (const [label, value] of [
           ["Legal business or trading name", "Synthetic Realty"],
           ["Agent name", "Synthetic Agent"],

@@ -3,7 +3,7 @@ import { z } from "zod";
 export const CareEvidence=z.object({
  action:z.literal("record"),requestId:z.string().uuid(),service:z.boolean(),
  method:z.enum(["web_form","crm_checkbox","verbal","written"]),capturedAt:z.string().datetime({offset:true}),
- permissionProof:z.string().trim().min(8).max(1000),phoneControlEvidence:z.string().trim().min(8).max(1000),
+ permissionProof:z.string().trim().min(8).max(1000),agentCheckIn:z.boolean().optional(),
  confirmationEvidence:z.string().trim().min(8).max(1000),disclosureVersion:z.string().trim().min(1).max(100),
 }).strict();
 export const CareConsentAction=z.discriminatedUnion("action",[

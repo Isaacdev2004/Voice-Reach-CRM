@@ -13,13 +13,16 @@ export const MessagingSetupSchema = z
     businessName: z.string().trim().min(2).max(160),
     agentName: z.string().trim().min(2).max(160),
     businessEmail: z.string().trim().email().max(254),
-    businessPhone: z
-      .string()
-      .trim()
+    businessPhone: z.string().trim().max(40).transform((value) => {
+      const digits = value.replace(/[ ().-]/g, "");
+      if (/^\d{10}$/.test(digits)) return "+1" + digits;
+      if (/^1\d{10}$/.test(digits)) return "+" + digits;
+      return digits;
+    }).pipe(z.string()
       .regex(
         /^\+[1-9]\d{7,14}$/,
-        "Use an international phone number, such as +14075550100.",
-      ),
+        "Enter a US phone number or include the country code.",
+      )),
     website: httpsUrl,
     privacyUrl: httpsUrl,
     termsUrl: httpsUrl,
