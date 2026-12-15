@@ -1,5 +1,5 @@
 "use client";
-import { useSession, useSessionList } from "@clerk/nextjs";
+import { UserButton, useSession, useSessionList } from "@clerk/nextjs";
 import { useState } from "react";
 
 export function SenderSelector({ activeBrand }: { activeBrand: string }) {
@@ -47,10 +47,15 @@ export function SenderSelector({ activeBrand }: { activeBrand: string }) {
         Each workspace has its own sender, contacts, permissions and budget.
         Save changes before switching.
       </p>
-      {choices.length < 2 && (
-        <p className="text-sm">
-          To use another sender, sign into its workspace from the account menu.
-        </p>
+      {isLoaded && !busy && (
+        <div className="mt-3 flex items-center gap-3 border-t pt-3">
+          <UserButton />
+          <p className="min-w-0 text-sm">
+            Open your profile here and choose <strong>Add account</strong> to
+            sign in to another workspace. If that option is unavailable, use
+            <strong> Account menu → Log out</strong> and sign in with the other account.
+          </p>
+        </div>
       )}
       {notice && <p role="alert">{notice}</p>}
     </section>

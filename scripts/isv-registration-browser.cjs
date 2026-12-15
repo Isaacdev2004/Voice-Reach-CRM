@@ -17,10 +17,13 @@ const esbuild = require("esbuild"),
     },
     plugins:[{name:"fixture-sessions",setup(build){
       build.onResolve({filter:/^@clerk\/nextjs$/},()=>({path:"clerk",namespace:"fixture"}));
-      build.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:`
+      build.onLoad({filter:/.*/,namespace:"fixture"},()=>({resolveDir:root,contents:`
+        import { createElement } from "react";
+        export const UserButton=()=>createElement("button", {type:"button"}, "Open profile");
         export const useSession=()=>({session:{id:"a"}});
         export const useSessionList=()=>({isLoaded:true,sessions:[
-          {id:"a",status:"active"},{id:"b",status:"active",user:{primaryEmailAddress:{emailAddress:"team@example.test"}}},
+          {id:"a",status:"active"},...(location.search==="?single" ? [] :
+            [{id:"b",status:"active",user:{primaryEmailAddress:{emailAddress:"hello@myari.io"}}}]),
           {id:"c",status:"revoked"}],setActive:async({session})=>sessionStorage.setItem("selected",session)});
       `}));
     }}],
@@ -247,11 +250,21 @@ const esbuild = require("esbuild"),
         fullPage: true,
       });
     }
+    await page.goto(origin+"/sender?single");
+    const single = page.getByLabel("Sender workspace");
+    await single.waitFor();
+    ok(await single.isDisabled());
+    ok(await single.locator("option").count() === 1);
+    ok(await page.getByRole("button", { name: "Open profile" }).isVisible());
+    ok(await page.getByText("Add account", { exact: true }).isVisible());
+    ok(await page.getByText(/Account menu → Log out/).isVisible());
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.goto(origin+"/sender");
     const selector=page.getByLabel("Sender workspace");
     await selector.waitFor();
     ok(await selector.locator("option").count()===2);
     ok(await selector.locator('option[value="c"]').count()===0);
+    ok(await selector.locator('option[value="b"]').innerText() === "MyARI business communications");
     await selector.selectOption("b");
     await page.waitForURL(origin+"/dashboard/settings/messaging");
     ok(await page.evaluate(()=>sessionStorage.getItem("selected")==="b"));
