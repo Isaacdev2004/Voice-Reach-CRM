@@ -9,7 +9,7 @@ create index isv_sms_preferences on public.isv_inbound_messages(owner_id,assignm
 -- Only the signed webhook invokes this wrapper. Never infer ownership of legacy blocks.
 create function public.isv_receive_preference(p_owner text,p_assignment uuid,p_sid text,p_hash text,
  p_phone text,p_body text,p_kind text,p_received timestamptz,p_account text,p_number text)
-returns boolean language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
+returns boolean language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
 declare
  a public.isv_sms_assignments;
  c public.contacts;
@@ -75,6 +75,18 @@ begin
     values(p_owner,a.business_id,matched,a.campaign_sid,p_phone,'service','granted','handset_service_v1','service-v1:'||version_key,'inbound:'||p_sid,p_received);
     outcome:='joined';
   elsif p_kind='start' and upper(trim(p_body)) in ('START','UNSTOP')
+   and not coalesce(c.dnc,false) and not coalesce(c.opt_out_requested,false)
+   and grant_row.status='granted' and grant_row.source='handset_service_v1'
+   and grant_row.disclosure_version='service-v1:'||version_key and grant_row.captured_at<p_received
+   and a.campaign_sid is not null and not exists(select 1 from public.communication_suppressions
+     where owner_id=p_owner and phone=p_phone and channel='sms') then
+    delete from public.isv_sms_suppressions m where m.owner_id=p_owner and m.business_id=a.business_id
+     and m.phone=p_phone and m.suppressed_at<p_received and exists(
+      select 1 from public.isv_sms_dispatches d where d.owner_id=p_owner and d.assignment_id=a.id
+       and d.phone=p_phone and d.contact_id=matched and m.source_message_sid='21610:'||d.operation_key
+       and d.service_charge_micros is not null);
+    if found then outcome:='renewed'; end if;
+  elsif p_kind='start' and upper(trim(p_body)) in ('START','UNSTOP')
    and prior.contact_id=matched and prior.stop_proof->>'contact'=contact_version
    and prior.stop_proof->>'registration'=coalesce(a.campaign_sid,a.tollfree_verification_sid)
    and grant_row.status='granted' and grant_row.captured_at<prior.created_at
@@ -137,4 +149,26 @@ begin
 end $$;
 revoke all on function public.isv_claim_service_reply(text,uuid,uuid,text,text,text,text,uuid,bigint,bigint,timestamptz,text) from public,anon,authenticated;
 grant execute on function public.isv_claim_service_reply(text,uuid,uuid,text,text,text,text,uuid,bigint,bigint,timestamptz,text) to service_role;
+-- Provider-only opt-out: tie it to a known dispatch, never manufacture a contact reply.
+create function public.isv_hold_unsubscribed(p_owner text,p_assignment uuid,p_key text,p_sid text)
+returns boolean language plpgsql security invoker set search_path=public,pg_temp as $$
+declare d public.isv_sms_dispatches; a public.isv_sms_assignments;
+begin
+ select * into strict a from public.isv_sms_assignments where owner_id=p_owner and id=p_assignment and active;
+ select * into d from public.isv_sms_dispatches where owner_id=p_owner and assignment_id=a.id and
+  ((p_key is not null and p_sid is null and operation_key=p_key) or
+   (p_key is null and p_sid is not null and provider_sid=p_sid));
+ if not found then return false; end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_owner||':'||a.business_id||':'||d.phone,0));
+ if exists(select 1 from public.isv_sms_audit where owner_id=p_owner and assignment_id=a.id
+    and event='PROVIDER_OPT_OUT' and reference=d.operation_key) then return true; end if;
+ insert into public.isv_sms_audit(owner_id,assignment_id,event,reference)
+ values(p_owner,a.id,'PROVIDER_OPT_OUT',d.operation_key);
+ insert into public.isv_sms_suppressions(owner_id,business_id,phone,source_message_sid)
+ values(p_owner,a.business_id,d.phone,'21610:'||d.operation_key) on conflict do nothing;
+ update public.isv_sms_dispatches set state='canceled',updated_at=now() where owner_id=p_owner and assignment_id=a.id and phone=d.phone and state='reserved';
+ return true;
+end $$;
+revoke all on function public.isv_hold_unsubscribed(text,uuid,text,text) from public,anon,authenticated;
+grant execute on function public.isv_hold_unsubscribed(text,uuid,text,text) to service_role;
 commit;

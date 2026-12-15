@@ -12,7 +12,7 @@ export default async function Program({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const program = await publicProgram((await params).id);
+  const program = await publicProgram((await params).id,true);
   if (!program) notFound();
   return <ServiceOptIn {...program} />;
 }

@@ -240,6 +240,12 @@ const esbuild = require("esbuild"),
     }
     await page.goto(origin+"/approved");
     await page.getByText(/Registration .*1.50 once/).waitFor();
+    const qr = page.locator("canvas");
+    await qr.waitFor();
+    ok(await qr.evaluate(c=>c.width>=384 && c.toDataURL().startsWith("data:image/png")));
+    const download = page.waitForEvent("download");
+    await page.getByText("Download QR code").click();
+    ok((await download).suggestedFilename()==="sms-opt-in.png");
     await page.getByText("Preview opt-in form").click();
     const checkbox=page.getByRole("checkbox");
     await checkbox.waitFor();

@@ -30,12 +30,22 @@ module.exports = async () => {
       token: "synthetic-only",
     };
   f.stubs["../setup-store"] = {
-    readMessagingSetup: async () => ({ setup: { channels: ["sms"] }, version }),
+    readMessagingSetup: async () => ({
+      setup: {
+        channels: ["sms"],
+        businessName: "Fixture Realty",
+        privacyUrl: "https://example.test/privacy",
+        termsUrl: "https://example.test/terms",
+        useCase: "Customer service for existing customers",
+      },
+      version,
+    }),
   };
   tables.isv_sending_businesses = [
     {
       owner_id: owner,
       id: b,
+      legal_name: "Fixture Realty",
       setup_version: version,
       verified_at: new Date().toISOString(),
       customer_profile_sid: sid("BU"),
@@ -73,12 +83,23 @@ module.exports = async () => {
     campaign_status: "PENDING",
     us_app_to_person_usecase: "CUSTOMER_CARE",
   };
-  let writes = 0;
+  let writes = 0,
+    registrations = 0;
   const previous = global.fetch;
   try {
     global.fetch = async (url, options) => {
       assert.equal(new URL(url).host, "messaging.twilio.com");
       if (options.method === "POST") {
+        if (url.endsWith("/Compliance/Usa2p")) {
+          registrations++;
+          assert.equal(
+            options.body.get("UsAppToPersonUsecase"),
+            "CUSTOMER_CARE",
+          );
+          assert.equal(options.body.getAll("MessageSamples").length, 2);
+          assert.equal(options.body.get("BrandRegistrationSid"), input.brand);
+          return Response.json(campaign);
+        }
         assert.ok(url.endsWith("/Services/" + input.service));
         writes++;
         Object.assign(resource, {
@@ -122,6 +143,37 @@ module.exports = async () => {
     campaign.campaign_status = "VERIFIED";
     await syncPendingSender(owner);
     assert.equal(tables.isv_sms_assignments[0].registration_status, "approved");
+    assert.equal(tables.isv_sms_assignments[0].messaging_enabled, false);
+    const { registrationOffer, registerService } = f.load(
+      "lib/messaging/isv/registration",
+    );
+    Object.assign(tables.isv_sms_assignments[0], {
+      campaign_sid: null,
+      registration_status: "required",
+    });
+    process.env.MANAGED_SMS_QUOTES = JSON.stringify({
+      [owner]: {
+        version,
+        expires: "2099-01-01",
+        registration: 2000000,
+        monthly: 1000000,
+        inbound: 12000,
+        outbound: 12000,
+        carrier: 3500,
+        limit: 10000000,
+      },
+    });
+    assert.equal(await registrationOffer(owner), null);
+    process.env.MANAGED_SMS_CAMPAIGN_SUBMISSION_ENABLED = "true";
+    const offer = await registrationOffer(owner);
+    assert.ok(offer);
+    await assert.rejects(() => registerService("other", offer.fingerprint));
+    await assert.rejects(() => registerService(owner, "stale"));
+    assert.equal(registrations, 0);
+    await registerService(owner, offer.fingerprint);
+    await assert.rejects(() => registerService(owner, offer.fingerprint));
+    assert.equal(registrations, 1);
+    assert.equal(writes, 1);
     assert.equal(tables.isv_sms_assignments[0].messaging_enabled, false);
     console.log(
       "PASS private allocation, encrypted binding, webhook preservation and pending to approved",

@@ -58,7 +58,7 @@ export function shareable(a: Assignment | null) {
   );
 }
 
-export async function publicProgram(id: string) {
+export async function publicProgram(id: string, review = false) {
   if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return null;
   const { data, error } = await db
     .from("isv_sending_businesses")
@@ -80,13 +80,22 @@ export async function publicProgram(id: string) {
     !saved ||
     !a ||
     a.business_id !== id ||
-    !shareable(a) ||
+    (!shareable(a) &&
+      !(
+        review &&
+        a.owner_id !== OWNER_SMS_OWNER_ID &&
+        a.registration_kind === "a2p_10dlc" &&
+        a.approved_purpose === "service" &&
+        !a.messaging_enabled &&
+        ["submitted", "pending"].includes(a.registration_status)
+      )) ||
     saved.version !== data.setup_version ||
     !saved.setup.channels.includes("sms") ||
     saved.setup.businessName !== data.legal_name
   )
     return null;
   return {
+    pending: !shareable(a),
     name: saved.setup.businessName,
     number: a.from_number,
     privacy: saved.setup.privacyUrl,

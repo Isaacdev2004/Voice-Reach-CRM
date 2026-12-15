@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import { OptInQR } from "./opt-in-qr";
 import { SmsPractice } from "./sms-practice";
 import type { MessagingSetup } from "@/lib/messaging/setup-schema";
 const EMPTY = {
@@ -24,6 +25,8 @@ const LABELS = {
   action_required: "Action Required",
 };
 type Snapshot = {
+  allowance?:number|null;
+  offer?:string|null;
   link?:string | null;
   quote?: {registration:number;monthly:number;inbound:number;outbound:number;carrier:number;limit:number;expires:string} | null;
   registration?: { state: string; label: string; number: string | null };
@@ -91,6 +94,15 @@ export function ManagedMessagingSetup() {
   },[busy,snapshot,state]);
   const quote = snapshot?.quote;
   const usd = (n:number) => (n/1000000).toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:6});
+  async function register() {
+    if (!snapshot?.offer || busy) return;
+    setBusy(true);
+    const result = await fetch("/api/messaging/setup?action=register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(snapshot.offer)}).catch(()=>null);
+    setNotice(result?.ok?"Registration submitted. Sending remains off.":"Submission is unconfirmed. Check sender status before trying again.");
+    const updated = await fetch("/api/messaging/setup",{cache:"no-store"}).then(r=>r.ok?r.json():null).catch(()=>null);
+    setSnapshot(updated || {...snapshot,offer:null});
+    setBusy(false);
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -103,7 +115,7 @@ export function ManagedMessagingSetup() {
       });
       if (!r.ok) throw Error();
       const data = await r.json();
-      setSnapshot((old) => (old ? { ...old, link:null, quote:null, saved: data.saved } : old));
+      setSnapshot((old) => (old ? { ...old, offer:null, link:null, quote:null, saved: data.saved } : old));
       setNotice("Your setup details are saved.");
       const refreshed = await fetch("/api/messaging/setup", { cache: "no-store" })
         .then(response => response.ok ? response.json() : null)
@@ -204,6 +216,7 @@ export function ManagedMessagingSetup() {
           state==="approved" ? "Sender approved. Sending remains off until delivery and spending controls are verified." :
           "Your answers are saved. Registration has not been confirmed. Check sender status above."}</p>
         {snapshot?.link && <div className="flex flex-wrap items-center gap-3">
+          <OptInQR path={snapshot.link}/>
           <a className="underline" href={snapshot.link}>Preview opt-in form</a>
           <button type="button" className="rounded-full border px-4 py-2" onClick={async()=>{
             const url = new URL(snapshot.link!,window.location.origin).href;
@@ -212,8 +225,13 @@ export function ManagedMessagingSetup() {
           }}>Copy opt-in link</button>
         </div>}
         <h3 className="font-semibold">SMS costs</h3>
-        <p>{quote ? <>Registration {usd(quote.registration)} once · Monthly {usd(quote.monthly)} · Per segment {usd(quote.outbound)} sent / {usd(quote.inbound)} received · Carrier fee up to {usd(quote.carrier)} per segment · Monthly limit {usd(quote.limit)}. Quote expires {new Date(quote.expires).toLocaleDateString()}.</> :
+        {snapshot?.allowance!=null && <p>Complimentary premium · {usd(snapshot.allowance)} monthly workspace allowance shared across paid services. <a className="underline" href="/dashboard/settings/internal-access">Check usage</a></p>}
+        <p>{quote ? <>Registration {usd(quote.registration)} once · Monthly {usd(quote.monthly)} · Per segment {usd(quote.outbound)} sent / {usd(quote.inbound)} received · Carrier fee up to {usd(quote.carrier)} per segment · Monthly service check-in limit {usd(quote.limit)}. Quote expires {new Date(quote.expires).toLocaleDateString()}.</> :
           "Setup and practice cost $0. Registration, monthly sender, incoming and outgoing segment rates and carrier fees are awaiting a quote. No purchase is made here."}</p>
+        {quote && snapshot?.offer && <div className="space-y-2">
+          <p>Register the saved Customer Care program for {snapshot.saved?.setup.businessName} at the rates above. This authorizes registration and recurring fees only. Sending stays off.</p>
+          <button type="button" disabled={busy} className="rounded-full border px-4 py-2" onClick={()=>void register()}>Accept rates and register sender</button>
+        </div>}
         <p>Long texts and emoji can use more segments. Check the segment count in practice below.</p>
       </section>
       <SmsPractice />

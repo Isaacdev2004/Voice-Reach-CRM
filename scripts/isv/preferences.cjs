@@ -122,6 +122,20 @@ module.exports = async ({ db, q, ok, denied, id }) => {
       )
     )[0].total === 100,
   );
+  const hold = async (key) =>
+    (
+      await q("select isv_hold_unsubscribed($1,$2,$3,null) as ok", [
+        owner,
+        assignment,
+        key,
+      ])
+    )[0].ok;
+  ok(!(await hold("no-such-operation")));
+  ok(await hold("first-reply"));
+  ok(!(await claim("blocked-by-provider", 10)));
+  await receive("afterProvider", "UNSTOP", "start");
+  ok(await hold("first-reply"));
+  ok(await claim("after-provider-renewal", 10));
   await receive("last", "STOP", "stop");
   ok(!(await claim("suppressed", 10)));
   await receive("freshSTART", "START", "start");

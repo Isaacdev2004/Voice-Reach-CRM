@@ -6,12 +6,14 @@ export function ServiceOptIn({
   number,
   privacy,
   terms,
+  pending = false,
   keyword,
 }: {
   name: string;
   number: string;
   privacy: string;
   terms: string;
+  pending?: boolean;
   keyword: string;
 }) {
   const [agreed, setAgreed] = useState(false);
@@ -24,6 +26,7 @@ export function ServiceOptIn({
       </p>
       <label className="flex items-start gap-3 rounded-2xl border p-5">
         <input
+          disabled={pending}
           type="checkbox"
           className="mt-1 size-5 shrink-0"
           checked={agreed}
@@ -46,7 +49,12 @@ export function ServiceOptIn({
           Terms
         </a>
       </p>
-      {agreed ? (
+      {pending ? (
+        <p role="status">
+          Registration is under review. Sign-up will open when this sender is
+          verified.
+        </p>
+      ) : agreed ? (
         <div className="space-y-3" role="status">
           <a
             className="inline-block rounded-full bg-rose-gold-deep px-5 py-3 text-white"

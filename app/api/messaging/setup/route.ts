@@ -1,3 +1,5 @@
+import {internalStatus} from "@/lib/billing/internal/service";
+import { registrationOffer, registerService } from "@/lib/messaging/isv/registration";
 import { syncPendingSender } from "@/lib/messaging/isv/provision";
 import {
   assignmentForOwner,
@@ -20,11 +22,11 @@ export const GET = withApiHandler(async () => {
   if (!managedSetupAllowed(owner))
     return apiError("Messaging setup is not available.", { status: 404 });
   try {
-    const [saved, subscription] = await Promise.all([
+    const [saved, subscription, internal] = await Promise.all([
       readMessagingSetup(owner),
-      readSubscriptionStatus(owner),
+      readSubscriptionStatus(owner), internalStatus(owner),
     ]);
-    // No provisioning worker or provider review is approved in this phase. Never promote self-attestation to Ready.
+    // Never promote questionnaire answers to provider approval.
     let registration;
     try {
       registration = await registrationSnapshot(owner, subscriptionMayUseMessaging(subscription));
@@ -41,7 +43,10 @@ export const GET = withApiHandler(async () => {
       if (assignment && await publicProgram(assignment.business_id))
         link = "/b/sms/" + assignment.business_id;
     }
+    const offer=(internal?.enabled || subscriptionMayUseMessaging(subscription)) ? await registrationOffer(owner) : null;
     return apiOk({
+      allowance:internal?.enabled?internal.monthlyBudgetMicros:null,
+      offer:offer?.fingerprint??null,
       link, quote: saved ? smsQuote(owner,saved.version) : null,
       saved,
       registration,
@@ -57,7 +62,7 @@ export const GET = withApiHandler(async () => {
         }),
       })),
       sendingEnabled: false,
-      provisioningEnabled: false,
+      provisioningEnabled: !!offer,
     });
   } catch {
     return apiError(
@@ -86,6 +91,13 @@ export const POST = withApiHandler(async (request) => {
     value = JSON.parse(raw);
   } catch {
     return apiError("Use valid setup details.", { status: 400 });
+  }
+  if (new URL(request.url).searchParams.get("action")==="register") {
+    if (!origin || !request.headers.get("content-type")?.startsWith("application/json") ||
+      typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value) ||
+      !(await internalStatus(owner))?.enabled && !subscriptionMayUseMessaging(await readSubscriptionStatus(owner)))return apiError("Registration unavailable.",{status:403});
+    try { await registerService(owner,value);return apiOk({submitted:true}); }
+    catch { return apiError("Check sender status before taking further action. No automatic retry will be made.",{status:409}); }
   }
   const parsed = MessagingSetupSchema.safeParse(value);
   if (!parsed.success)
