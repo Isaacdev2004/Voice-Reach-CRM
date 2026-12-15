@@ -1,5 +1,26 @@
 const assert=require('node:assert/strict'),{fixture}=require('./campaign-audit/harness.cjs');
 const f=fixture(),qa=f.load('lib/messaging/isv/customer-care-qa'),routing=f.load('lib/messaging/isv/customer-care');
+const exercise=f.load('lib/messaging/isv/internal-home-search');
+const ownerPhone=f.load('lib/messaging/owner-sms/program').OWNER_SMS.phone;
+const preview=exercise.internalPreview(ownerPhone,'fixture','fixture');
+assert.equal(preview.body,"KikRealty: Thanks for your home-search inquiry! I'd be happy to help you explore your options. Reply STOP to opt out or HELP for help.");
+assert.throws(()=>exercise.internalPreview('+12025550123','fixture','fixture'));
+assert.throws(()=>exercise.internalPreview(ownerPhone,'fixture','other'));
+const digest='a'.repeat(64), clock=Date.now();
+const scoped={test_only:true,test_total_micros:5000000,expires_at:new Date(clock+900000).toISOString(),
+  evidence_reference:exercise.internalVersion+':scope-verified:'+digest};
+assert(exercise.internalLimits(scoped,digest,1,clock));
+for(const change of [{test_only:false},{test_total_micros:5000001},{test_total_micros:null},{evidence_reference:''},
+  {expires_at:new Date(clock).toISOString()},{expires_at:new Date(clock+900001).toISOString()}])
+  assert(!exercise.internalLimits({...scoped,...change},digest,1,clock));
+assert(!exercise.internalLimits(scoped,digest,2,clock));
+assert(!exercise.internalLimits(scoped,'changed',1,clock));
+const version=exercise.internalVersion+':'+digest;
+assert(exercise.matchesConsent(true,version,digest));
+assert(!exercise.matchesConsent(false,version,digest));
+assert(!exercise.matchesConsent(true,version,'changed'));
+assert(!exercise.matchesConsent(true,'service',digest));
+assert(exercise.matchesConsent(false,'service',digest));
 const baseline={CUSTOMER_CARE_QA_ENABLED:'true',VERCEL_ENV:'preview',VERCEL_PROJECT_ID:'prj_MqHNtWh9g4kUTZWUG422rUrjmlDr',NEXT_PUBLIC_SUPABASE_URL:'https://jojgdfpmaxvbhobjrsbm.supabase.co',NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:'pk_test_synthetic',CLERK_SECRET_KEY:'sk_test_synthetic',CUSTOMER_CARE_QA_OWNER_ID:qa.CUSTOMER_CARE_QA_OWNER,CUSTOMER_CARE_833_ACCOUNT_SID:qa.CUSTOMER_CARE_QA_ACCOUNT,ALLOW_LIVE_OUTBOUND:'false',CUSTOMER_CARE_833_SEND_ENABLED:'false',VERCEL_URL:'myari-clerk-auth-isolated-synthetic-magnificent-soless-projects.vercel.app',APP_BASE_URL:'https://myari-clerk-auth-isolated-synthetic-magnificent-soless-projects.vercel.app'};
 Object.assign(process.env,baseline);assert(qa.customerCareQaAllowed());assert.equal(routing.customerCareSender.ownerId,qa.CUSTOMER_CARE_QA_OWNER);assert(routing.customerCareStorageAllowed());let checks=3;
 for(const key of Object.keys(baseline)){process.env[key]=key==='VERCEL_ENV'?'production':key==='NEXT_PUBLIC_SUPABASE_URL'?'https://qlochlyyimulyzzrzyac.supabase.co':key==='ALLOW_LIVE_OUTBOUND'||key==='CUSTOMER_CARE_833_SEND_ENABLED'?'true':'invalid';assert(!qa.customerCareQaAllowed(),key);assert.notEqual(routing.customerCareSender.ownerId,qa.CUSTOMER_CARE_QA_OWNER,key);checks+=2;if(key!=='CUSTOMER_CARE_QA_ENABLED'){assert(!routing.customerCareStorageAllowed(),key);checks++;}Object.assign(process.env,baseline);}

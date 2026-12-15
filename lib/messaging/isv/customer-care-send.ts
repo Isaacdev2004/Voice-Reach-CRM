@@ -10,8 +10,10 @@ import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { customerCareSender, inboundCustomerCareAccount } from "./customer-care";
 import { finishSms, resolveCredential } from "./service";
 
+import { internalLimits, internalPreview, internalPurpose, matchesConsent } from "./internal-home-search";
+
 const verification = customerCareSender.verificationSid;
-type Context = OwnerServiceContext & { ownerId: string; contactId: string };
+type Context = (OwnerServiceContext | { purpose: typeof internalPurpose; contextId: string }) & { ownerId: string; contactId: string };
 
 export async function customerCareReview(input: Context) {
   if (input.ownerId !== customerCareSender.ownerId) throw Error("Workspace unavailable");
@@ -23,7 +25,10 @@ export async function customerCareReview(input: Context) {
   ]);
   const recipient = normalizeE164(contact.data?.phone ?? "");
   if (contact.error || !recipient || !/^\+1[0-9]{10}$/.test(recipient)) throw Error("Invalid contact");
-  const rendered = await renderOwnerServiceMessage(input, recipient);
+  const internal = input.purpose === internalPurpose;
+  const rendered = internal
+    ? internalPreview(recipient, input.contactId, input.contextId)
+    : await renderOwnerServiceMessage(input, recipient);
   const body = rendered.body;
   const segments = smsSegments(body);
   const sender = assignment.data;
@@ -55,7 +60,7 @@ export async function customerCareReview(input: Context) {
     issue = "The Customer Care sender or message is awaiting verification.";
   else {
     const [policy, consent, suppressed, managedSuppression, existing, settings, sharedHold] = await Promise.all([
-      db.from("customer_care_sms_policy").select("enabled,expires_at,opening_month,account_sid,phone_sid,service_sid,test_only,test_contact_id,test_operation_key,test_payload_hash,test_total_micros")
+      db.from("customer_care_sms_policy").select("evidence_reference,enabled,expires_at,opening_month,account_sid,phone_sid,service_sid,test_only,test_contact_id,test_operation_key,test_payload_hash,test_total_micros")
         .eq("owner_id", input.ownerId).eq("assignment_id", sender.id).maybeSingle(),
       db.from("isv_sms_consent").select("status,source,proof_reference,disclosure_version,captured_at")
         .eq("owner_id", input.ownerId).eq("business_id", sender.business_id).eq("contact_id", input.contactId)
@@ -75,12 +80,14 @@ export async function customerCareReview(input: Context) {
     else if (consent.error || consent.data?.status !== "granted" ||
         consent.data.source !== "verified_customer_care_confirmation" ||
         !consent.data.proof_reference?.trim() || !consent.data.disclosure_version?.trim() ||
+        !matchesConsent(internal, consent.data.disclosure_version, hash) ||
         !(Date.parse(consent.data.captured_at) <= Date.now()))
       issue = "Verified Customer Care consent is required.";
     else if (policy.error || !policy.data?.enabled || !(Date.parse(policy.data.expires_at) > Date.now()) ||
         policy.data.opening_month !== new Date().toISOString().slice(0, 7) + "-01" ||
         policy.data.account_sid !== sender.account_sid || policy.data.phone_sid !== sender.phone_sid ||
         policy.data.service_sid !== sender.messaging_service_sid ||
+        (internal && !internalLimits(policy.data, hash, segments)) ||
         (policy.data.test_only && (policy.data.test_contact_id!==input.contactId || policy.data.test_operation_key!==operation || policy.data.test_payload_hash!==hash || !policy.data.test_total_micros)))
       issue = "Customer Care spending authorization is unavailable.";
     else if (existing.error || existing.data) issue = "This service message is already recorded or awaiting reconciliation.";
