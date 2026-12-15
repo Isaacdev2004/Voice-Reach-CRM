@@ -560,14 +560,15 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
               Explore another planning scenario
             </summary>
             <div className="mt-4">
-              <PlanningCalculator
+              {financialHidden ? <p>Show financial figures to use the planning calculator.</p> : <PlanningCalculator
+                key={JSON.stringify([owner, year, data.goal?.payload.incomeTargetCents, data.goal?.payload.incomeBasis, data.annual.netCents])}
                 goal={
                   data.goal?.payload.incomeBasis === "net"
                     ? data.goal.payload.incomeTargetCents
                     : 0
                 }
                 earned={data.annual.netCents}
-              />
+              />}
             </div>
           </details>
           <section className="rounded-2xl bg-ivory p-6">
@@ -1662,7 +1663,10 @@ function PlanningCalculator({
       fees: "0.00",
     }),
     [result, R] = useState<ReturnType<typeof closingsRequired> | null>(null),
+    [baseline, setBaseline] = useState<ReturnType<typeof closingsRequired> | null>(null),
     [error, E] = useState("");
+  const difference = result?.closings != null && baseline?.closings != null
+    ? result.closings - baseline.closings : null;
   return (
     <section className="rounded-2xl bg-white p-6 shadow-sm">
       <h2 className="font-serif text-2xl">Make the next milestone practical</h2>
@@ -1705,6 +1709,8 @@ function PlanningCalculator({
               onChange={(v) => {
                 F((old) => ({ ...old, [key]: v }));
                 R(null);
+                E("");
+                if (key === "target") setBaseline(null);
               }}
             />
           ))}
@@ -1715,6 +1721,17 @@ function PlanningCalculator({
         >
           Calculate closings required
         </button>
+        {result?.closings != null && !baseline && (
+          <button type="button" className="ml-2 mt-4 rounded-full border px-4 py-2 text-sm"
+            onClick={() => setBaseline(result)}>Compare this scenario</button>
+        )}
+        {baseline && (
+          <div className="mt-4 rounded-xl border p-4 text-sm">
+            <strong>First scenario</strong> · {baseline.closings} closings at {money(baseline.netPerClosingCents)} net each.
+            <p>Change a cost, rate or sale price and calculate again to compare the same target.</p>
+            <button type="button" className="mt-2 underline" onClick={() => setBaseline(null)}>Clear comparison</button>
+          </div>
+        )}
         {error && (
           <p role="alert" className="mt-3 text-sm">
             {error}
@@ -1725,6 +1742,12 @@ function PlanningCalculator({
             {result.closings === null
               ? "The entered assumptions do not produce a positive net commission. Review your values."
               : `${result.closings} additional closings at an estimated ${money(result.netPerClosingCents)} net each to meet this net-income target after ${money(earned)} already earned this year.`}
+            {difference !== null && (
+              <strong className="mt-2 block">
+                {difference === 0 ? "Same number of closings" :
+                  `${Math.abs(difference)} ${difference < 0 ? "fewer" : "more"} ${Math.abs(difference) === 1 ? "closing" : "closings"}`} compared with the first scenario.
+              </strong>
+            )}
           </p>
         )}
       </form>

@@ -2,6 +2,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { CampaignBuilderPage } from "../../components/pages/stitch/CampaignBuilderPage";
+import { NewsletterWorkspace } from "../../components/newsletters/newsletter-workspace";
 const w = window;
 w.__owner = "synthetic-A";
 w.__mode = sessionStorage.getItem("qa-missing-draft-storage") === "1" ? "missingStorage" : "ok";
@@ -22,6 +23,11 @@ const failure = (error, code = "test_failure", status = 503) =>
 w.fetch = async (input, options = {}) => {
   const url = new URL(String(input), location.origin),
     method = options.method || "GET";
+  if (url.pathname === "/api/campaigns/library" && location.search === "?library") {
+    return reply({ campaigns: ["Buyer brief", "Seller brief"].map((name, i) => ({
+      id: String(i), name, status: "draft", editorKind: "newsletter",
+    })) });
+  }
   w.__requests.push({
     path: url.pathname,
     method,
@@ -155,6 +161,6 @@ w.fetch = async (input, options = {}) => {
 };
 createRoot(document.getElementById("root")).render(
   <main className="p-6">
-    <CampaignBuilderPage newsletterMode={location.pathname.includes("newsletters")} />
+    {location.search === "?library" ? <NewsletterWorkspace /> : <CampaignBuilderPage newsletterMode={location.pathname.includes("newsletters")} />}
   </main>,
 );

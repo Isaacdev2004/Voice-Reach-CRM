@@ -47,6 +47,7 @@ function OwnerNewsletters() {
   const [preview, setPreview] = useState<(typeof WEEKLY_NEWSLETTERS)[number] | null>(null);
   const [topic, setTopic] = useState("All topics");
   const [drafts, setDrafts] = useState<LibraryCampaign[]>([]);
+  const [draftSearch, setDraftSearch] = useState("");
   const [draftError, setDraftError] = useState(false);
   const [draftLoading, setDraftLoading] = useState(true);
   const [retry, setRetry] = useState(0);
@@ -162,6 +163,9 @@ function OwnerNewsletters() {
     return () => controller.abort();
   }, [retry, editing]);
   if (editing) return <div className="newsletter-workspace"><header className="newsletter-heading"><p>THE NEWSLETTER STUDIO</p><h1>Make a meaningful connection.</h1><Link href="/dashboard/newsletters">Browse newsletters</Link></header><details className="newsletter-note"><summary>Your Brand Kit &amp; delivery preview</summary><WorkspaceBusinessLogo /><p>This workspace uses your saved Brand Kit. This editorial presentation does not become HTML email: outgoing campaign email is currently plain text. Use the editor’s personalized preview to check your saved professional information and merge fields. Saving creates a draft only.</p></details><CampaignBuilderPage newsletterMode /></div>;
+  const matchingDrafts = drafts.filter(draft =>
+    draft.name.toLowerCase().includes(draftSearch.trim().toLowerCase()),
+  );
   const current = editorialEdition().newsletter;
   const topics = ["All topics", ...new Set(WEEKLY_NEWSLETTERS.map(n => newsletterTopic(n.id)))];
   const filtered = WEEKLY_NEWSLETTERS.filter(n => (topic === "All topics" || newsletterTopic(n.id) === topic) && `${n.title} ${n.body}`.toLowerCase().includes(query.toLowerCase()));
@@ -202,11 +206,21 @@ function OwnerNewsletters() {
       </section>
       <section aria-labelledby="newsletter-drafts">
         <h2 id="newsletter-drafts">My Drafts</h2>
+        {!draftLoading && !draftError && drafts.length > 0 && (
+          <div className="newsletter-actions">
+            <label>Find a saved draft
+              <input className="block w-full rounded-xl border px-3 py-2" type="search"
+                placeholder="Search by name" value={draftSearch}
+                onChange={event => setDraftSearch(event.target.value)} />
+            </label>
+            {draftSearch && <button type="button" className="newsletter-secondary" onClick={() => setDraftSearch("")}>Clear draft search</button>}
+          </div>
+        )}
         {copyNotice && <p role={copyNotice.error ? "alert" : "status"}>{copyNotice.text}</p>}
         {draftLoading ? <p role="status">Loading saved drafts…</p> : draftError ? (
           <p role="alert">Saved drafts could not be loaded. <button onClick={() => setRetry(value => value + 1)}>Retry</button></p>
-        ) : drafts.length ? (
-          <ul className="newsletter-drafts">{drafts.map(draft => (
+        ) : matchingDrafts.length ? (
+          <ul className="newsletter-drafts">{matchingDrafts.map(draft => (
             <li key={draft.id}>
               <div><h3>{draft.name}</h3><p>Draft{draft.updated_at && <> · Updated {new Date(draft.updated_at).toLocaleDateString()}</>}</p></div>
               <div className="newsletter-actions"><Link className="newsletter-secondary" aria-label={`Continue editing ${draft.name}`} href={`/dashboard/newsletters?edit=${encodeURIComponent(draft.id)}`}>Continue editing</Link>
@@ -215,7 +229,7 @@ function OwnerNewsletters() {
               </div>
             </li>
           ))}</ul>
-        ) : <p>Your saved newsletter drafts will appear here.</p>}
+        ) : drafts.length ? <p role="status">No draft matches that name.</p> : <p>Your saved newsletter drafts will appear here.</p>}
       </section>
       <section aria-labelledby="newsletter-editions">
         <h2 id="newsletter-editions">The newsletter library</h2>
