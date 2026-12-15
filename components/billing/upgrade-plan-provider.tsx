@@ -8,6 +8,7 @@ import { activatePendingTrialIfNeeded } from "@/lib/billing/activate-trial-clien
 import {
   clearPendingPlan,
   readPendingPlan,
+  pendingCheckoutSession,
   rememberPendingPlan,
 } from "@/lib/billing/pending-plan";
 import { handleTrialClaimSuccess } from "@/lib/marketing/trial-tracking";
@@ -90,7 +91,7 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!settings) return;
     if (internalAccess) { clearPendingPlan(); return; }
-    if (trialActivateAttempted.current) return;
+    if (trialActivateAttempted.current || pendingCheckoutSession()) return;
     if (!readPendingPlan()) return;
     if (billing.subscriptionStatus === "trialing" || billing.subscriptionStatus === "active") {
       clearPendingPlan();
@@ -116,13 +117,7 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
   // After pay-then-signup: attach Stripe session to this user once
   useEffect(() => {
     if (!settings || internalAccess || claimAttempted.current || typeof window === "undefined") return;
-    let sessionId: string | null;
-    try {
-      sessionId = window.sessionStorage.getItem("ari_checkout_session_id");
-    } catch {
-      // No stored checkout can be recovered when browser storage is denied.
-      return;
-    }
+    const sessionId = pendingCheckoutSession();
     if (!sessionId) return;
     claimAttempted.current = true;
 
