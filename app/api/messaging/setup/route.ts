@@ -1,7 +1,9 @@
 import {
+  assignmentForOwner,
   submitRegistration,
   registrationSnapshot,
 } from "@/lib/messaging/isv/service";
+import { publicProgram, smsQuote } from "@/lib/messaging/isv/subscriber";
 import { requireUserId } from "@/lib/auth";
 import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
 import { managedSetupAllowed } from "@/lib/messaging/setup-access";
@@ -32,7 +34,14 @@ export const GET = withApiHandler(async () => {
         number: null,
       };
     }
+    let link = null;
+    if (saved && registration.number) {
+      const assignment = await assignmentForOwner(owner);
+      if (assignment && await publicProgram(assignment.business_id))
+        link = "/b/sms/" + assignment.business_id;
+    }
     return apiOk({
+      link, quote: saved ? smsQuote(owner,saved.version) : null,
       saved,
       registration,
       channels: (["sms", "email", "voicemail"] as const).map((channel) => ({
@@ -90,3 +99,4 @@ export const POST = withApiHandler(async (request) => {
     return apiError("Setup could not be saved. Please retry.", { status: 503 });
   }
 });
+

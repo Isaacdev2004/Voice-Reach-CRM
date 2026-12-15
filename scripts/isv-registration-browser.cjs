@@ -11,7 +11,7 @@ const esbuild = require("esbuild"),
   await esbuild.build({
     stdin: {
       contents:
-        'import React from "react";import{createRoot}from"react-dom/client";import{ManagedMessagingSetup}from"./components/messaging/managed-setup";createRoot(document.getElementById("root")).render(<ManagedMessagingSetup/>);',
+        'import React from "react";import{createRoot}from"react-dom/client";import{ManagedMessagingSetup}from"./components/messaging/managed-setup";import {ServiceOptIn} from "./components/messaging/service-opt-in";createRoot(document.getElementById("root")).render(location.pathname==="/b/sms/fixture"?<ServiceOptIn name="Fixture Homes" number="+14075550187" terms="/terms" privacy="/privacy" keyword="JOIN BBBBBBBBBBBB"/>:<ManagedMessagingSetup/>);',
       resolveDir: root,
       loader: "jsx",
     },
@@ -42,6 +42,7 @@ const esbuild = require("esbuild"),
       res.setHeader("Content-Type", "text/css");
       return res.end(css);
     }
+    if(req.url==="/api/settings/brand-kit")return res.end(JSON.stringify({kit:{agentName:"Kit Agent",businessName:"Kit Homes"}}));
     if (req.url === "/api/messaging/setup") {
       res.setHeader("Content-Type", "application/json");
       if (req.method === "POST") {
@@ -75,6 +76,7 @@ const esbuild = require("esbuild"),
         JSON.stringify({
           success: true,
           saved,
+          ...(saved && req.headers.referer?.endsWith("/approved") ? {link:"/b/sms/fixture",quote:{registration:1500000,monthly:2000000,inbound:9000,outbound:11000,carrier:4000,limit:25000000,expires:"2099-01-01"}}:{}),
           channels: ["sms", "email", "voicemail"].map((channel) => ({
             channel,
             state: "pending_verification",
@@ -164,6 +166,8 @@ const esbuild = require("esbuild"),
       ok(posts === previousPosts);
       ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (width === 1440) {
+        ok(await page.getByLabel("Agent name",{exact:true}).inputValue()==="Kit Agent");
+        ok(!(await page.getByLabel("I will send only").isChecked()));
         await page.getByText("Additional registration details (optional)").click();
         for (const [label, value] of [
           ["Legal business or trading name", "Synthetic Realty"],
@@ -234,6 +238,17 @@ const esbuild = require("esbuild"),
         fullPage: true,
       });
     }
+    await page.goto(origin+"/approved");
+    await page.getByText(/Registration .*1.50 once/).waitFor();
+    await page.getByText("Preview opt-in form").click();
+    const checkbox=page.getByRole("checkbox");
+    await checkbox.waitFor();
+    ok(!await checkbox.isChecked());
+    ok(await page.locator("a[href^=sms]").count()===0);
+    await checkbox.check();
+    ok(await page.getByRole("link",{name:"Open text message"}).getAttribute("href")==="sms:+14075550187?body=JOIN%20BBBBBBBBBBBB");
+    await checkbox.uncheck();
+    ok(await page.locator("a[href^=sms]").count()===0 && posts===2);
     ok(forbidden === 0);
     ok(!Object.keys(saved.setup).some((k) => /key|token|sid|ownerId/i.test(k)));
     const result = {
@@ -257,3 +272,4 @@ const esbuild = require("esbuild"),
   console.error(e);
   process.exitCode = 1;
 });
+

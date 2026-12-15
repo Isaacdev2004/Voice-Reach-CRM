@@ -24,6 +24,8 @@ const LABELS = {
   action_required: "Action Required",
 };
 type Snapshot = {
+  link?:string | null;
+  quote?: {registration:number;monthly:number;inbound:number;outbound:number;carrier:number;limit:number;expires:string} | null;
   registration?: { state: string; label: string; number: string | null };
   saved: { setup: MessagingSetup; savedAt: string } | null;
   channels: { channel: string; state: keyof typeof LABELS; reason: string }[];
@@ -44,10 +46,18 @@ export function ManagedMessagingSetup() {
         if (!r.ok) throw Error();
         return r.json();
       })
-      .then((data) => {
+      .then(async (data) => {
         if (active) {
           setSnapshot(data);
           if (data.saved) setForm(data.saved.setup);
+          else {
+            const kit = await fetch("/api/settings/brand-kit", {cache:"no-store"})
+              .then(r => r.ok ? r.json() : null).then(r=>r?.kit).catch(()=>null);
+            if (active && kit) setForm(old=>({...old,
+              agentName:kit.agentName||"", businessName:kit.businessName||"",
+              businessEmail:kit.email||"", businessPhone:kit.phone||"",
+              address:kit.address||"", website:kit.website||""}));
+          }
         }
       })
       .catch(() => {
@@ -63,6 +73,20 @@ export function ManagedMessagingSetup() {
       active = false;
     };
   }, []);
+  const state = snapshot?.registration?.state;
+  useEffect(() => {
+    if (busy || !snapshot || !["submitted","pending"].includes(state || "")) return;
+    const controller = new AbortController();
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      const data = await fetch("/api/messaging/setup",{cache:"no-store",signal:controller.signal})
+        .then(r=>r.ok?r.json():null).catch(()=>null);
+      if (data && !controller.signal.aborted) setSnapshot(data);
+    },60000);
+    return ()=>{clearInterval(timer);controller.abort();};
+  },[busy,snapshot,state]);
+  const quote = snapshot?.quote;
+  const usd = (n:number) => (n/1000000).toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:6});
   async function save(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -75,7 +99,7 @@ export function ManagedMessagingSetup() {
       });
       if (!r.ok) throw Error();
       const data = await r.json();
-      setSnapshot((old) => (old ? { ...old, saved: data.saved } : old));
+      setSnapshot((old) => (old ? { ...old, link:null, quote:null, saved: data.saved } : old));
       setNotice("Your setup details are saved.");
       const refreshed = await fetch("/api/messaging/setup", { cache: "no-store" })
         .then(response => response.ok ? response.json() : null)
@@ -166,7 +190,30 @@ export function ManagedMessagingSetup() {
           authorized business is the sender.
         </p>
       </section>
+      <section className="space-y-3 rounded-2xl border bg-white p-5 text-sm" aria-label="Next step">
+        <h2 className="font-serif text-xl">Next step</h2>
+        <p>{!snapshot?.saved ? "Review your Brand Kit details below and fill in the blanks. Saving is free." :
+          state==="rejected" || state==="incomplete" ? "Check your business name, website and permission details, then save corrections." :
+          state==="suspended" ? "Sending is paused. Contact support about the sender restriction." :
+          state==="submitted" || state==="pending" ? "Your registration status refreshes here automatically. No need to submit again." :
+          snapshot.link ? "Share your service opt-in link with existing customers. They confirm from their phone." :
+          state==="approved" ? "Sender approved. Sending remains off until delivery and spending controls are verified." :
+          "Your answers are saved. Registration has not been confirmed. Check sender status above."}</p>
+        {snapshot?.link && <div className="flex flex-wrap items-center gap-3">
+          <a className="underline" href={snapshot.link}>Preview opt-in form</a>
+          <button type="button" className="rounded-full border px-4 py-2" onClick={async()=>{
+            const url = new URL(snapshot.link!,window.location.origin).href;
+            try { await navigator.clipboard.writeText(url); setNotice("Link copied."); }
+            catch { setNotice(url); }
+          }}>Copy opt-in link</button>
+        </div>}
+        <h3 className="font-semibold">SMS costs</h3>
+        <p>{quote ? <>Registration {usd(quote.registration)} once · Monthly {usd(quote.monthly)} · Per segment {usd(quote.outbound)} sent / {usd(quote.inbound)} received · Carrier fee up to {usd(quote.carrier)} per segment · Monthly limit {usd(quote.limit)}. Quote expires {new Date(quote.expires).toLocaleDateString()}.</> :
+          "Setup and practice cost $0. Registration, monthly sender, incoming and outgoing segment rates and carrier fees are awaiting a quote. No purchase is made here."}</p>
+        <p>Long texts and emoji can use more segments. Check the segment count in practice below.</p>
+      </section>
       <SmsPractice />
+      {notice && <p role="status" className="break-all text-sm">{notice}</p>}
       <form
         onSubmit={save}
         className="rounded-2xl border border-outline-variant/20 bg-white p-5 sm:p-6"
@@ -363,13 +410,6 @@ export function ManagedMessagingSetup() {
               </span>
             ) : null}
           </div>
-          <p
-            role="status"
-            aria-live="polite"
-            className="text-sm text-slate-text"
-          >
-            {notice}
-          </p>
         </fieldset>
       </form>
       {!snapshot && !busy ? (
@@ -384,3 +424,4 @@ export function ManagedMessagingSetup() {
     </main>
   );
 }
+
