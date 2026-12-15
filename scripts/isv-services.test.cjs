@@ -573,6 +573,8 @@ const { fixture } = require("./campaign-audit/harness.cjs");
     process.env.ALLOW_LIVE_OUTBOUND = "false";
     process.env.MANAGED_SMS_PILOT_ENABLED = "false";
   }
+  await require("./isv/subscriber.cjs")();
+  await require("./isv/provision.cjs")();
   console.log(
     JSON.stringify({
       result: "PASS",

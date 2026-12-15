@@ -1,3 +1,6 @@
+import { subscriberThread } from "@/lib/messaging/isv/thread";
+import { managedSetupAllowed } from "@/lib/messaging/setup-access";
+import { OWNER_SMS_OWNER_ID } from "@/lib/messaging/owner-sms/store";
 import { OWNER_SMS } from "@/lib/messaging/owner-sms/program";
 import { agentCheckIn } from "@/lib/messaging/isv/agent-check-in";
 import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
@@ -17,6 +20,8 @@ const missing = () => apiError("Conversation not found.", { status: 404 });
 export const GET = withApiHandler<Route>(async (_request, context) => {
   const owner = await requireUserId();
   const { id } = await context.params;
+  if (owner!==OWNER_SMS_OWNER_ID && owner!==customerCareSender.ownerId && managedSetupAllowed(owner) && isUuid(id))
+    return subscriberThread(owner,id);
   if (!customerCareStorageAllowed() || owner !== customerCareSender.ownerId || !isUuid(id)) return missing();
 
   const [contact, assignment] = await Promise.all([
@@ -108,6 +113,14 @@ const post = z.discriminatedUnion("action", [
 export const POST = withApiHandler<Route>(async (request, context) => {
   const owner = await requireUserId();
   const { id: contactId } = await context.params;
+  if (owner!==OWNER_SMS_OWNER_ID && owner!==customerCareSender.ownerId && managedSetupAllowed(owner) && isUuid(contactId)) {
+    if (!process.env.APP_BASE_URL?.startsWith("https://") || request.headers.get("origin")!==new URL(process.env.APP_BASE_URL).origin ||
+      !request.headers.get("content-type")?.startsWith("application/json")) return apiError("Invalid origin.",{status:403});
+    const raw = await request.text();
+    if(raw.length>300)return apiError("Invalid request.",{status:400});
+    const input=z.object({action:z.literal("send"),confirmation:z.string().regex(/^[0-9a-f]{64}$/)}).strict().parse(JSON.parse(raw));
+    return subscriberThread(owner,contactId,input.confirmation);
+  }
   if (!customerCareStorageAllowed() || owner !== customerCareSender.ownerId || !isUuid(contactId)) return missing();
   const origin = request.headers.get("origin");
   const expected = customerCareBaseUrl();
@@ -153,3 +166,4 @@ export const POST = withApiHandler<Route>(async (request, context) => {
     return apiError("Customer Care could not verify this message. Refresh the contact and try reviewing it again.", { status: 409 });
   }
 });
+

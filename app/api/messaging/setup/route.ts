@@ -1,3 +1,4 @@
+import { syncPendingSender } from "@/lib/messaging/isv/provision";
 import {
   assignmentForOwner,
   submitRegistration,
@@ -72,6 +73,11 @@ export const POST = withApiHandler(async (request) => {
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin)
     return apiError("Use MyARI to update messaging setup.", { status: 403 });
+  if (new URL(request.url).searchParams.get("refresh")==="sender") {
+    if (!origin || origin!==new URL(request.url).origin) return apiError("Invalid origin.",{status:403});
+    try { await syncPendingSender(owner); return apiOk({refreshed:true}); }
+    catch { return apiError("Can’t verify sender status yet. Your details are saved.",{status:503}); }
+  }
   const raw = await request.text();
   if (new TextEncoder().encode(raw).length > 14000)
     return apiError("Setup details are too large.", { status: 413 });

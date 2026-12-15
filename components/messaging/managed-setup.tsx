@@ -79,6 +79,10 @@ export function ManagedMessagingSetup() {
     const controller = new AbortController();
     const timer = setInterval(async () => {
       if (document.hidden) return;
+      if (snapshot.registration?.number) {
+        const update = await fetch("/api/messaging/setup?refresh=sender",{method:"POST",signal:controller.signal}).catch(()=>null);
+        if (!update?.ok && !controller.signal.aborted) setNotice("Sender status unavailable. We’ll check again automatically.");
+      }
       const data = await fetch("/api/messaging/setup",{cache:"no-store",signal:controller.signal})
         .then(r=>r.ok?r.json():null).catch(()=>null);
       if (data && !controller.signal.aborted) setSnapshot(data);

@@ -13,6 +13,7 @@ const labels = {
 };
 type Option = { purpose: keyof typeof labels; contextId: string; date: string };
 type History = {
+  subscriber?: { issue:string; link:string|null; preview:{body:string;confirmation:string;charge:number}|null };
   optedOut: boolean;
   canMarkRead: boolean;
   historyAvailable: boolean;
@@ -68,14 +69,14 @@ function ContactThread({ contactId }: { contactId: string }) {
   const run = async (action: "review" | "send" | "read" | "refresh") => {
     setBusy(true);
     setNotice("");
-    const confirmation = review?.confirmation;
+    const confirmation = history?.subscriber?.preview?.confirmation ?? review?.confirmation;
     if (action !== "read" && action !== "refresh") setReview(null);
     try {
       if (action === "refresh") {
         await refresh();
         return;
       }
-      const payload = action === "read"
+      const payload = history?.subscriber ? {action,confirmation} : action === "read"
         ? { action, messages: unread.map((message) => message.message_sid) }
         : { action, purpose: option?.purpose, contextId: option?.contextId, ...(action === "send" ? { confirmation } : {}) };
       const response = await fetch(url, {
@@ -118,11 +119,23 @@ function ContactThread({ contactId }: { contactId: string }) {
   return (
     <LuxuryCard>
       <h2>Customer Care SMS</h2>
-      {history && <CustomerCareConsent key={contactId} contactId={contactId} onChange={() => { setReview(null); void refresh().catch(() => setNotice("Refresh to see updated permissions.")); }}/> }
+      {history && !history.subscriber && <CustomerCareConsent key={contactId} contactId={contactId} onChange={() => { setReview(null); void refresh().catch(() => setNotice("Refresh to see updated permissions.")); }}/> }
       {notice && <p role="status">{notice}</p>}
       {history && (
         <>
           {history.optedOut && <p>SMS is suppressed for this contact.</p>}
+          {history.optedOut && !history.subscriber && <p>Only the recipient can request a restart by texting START or UNSTOP. Separate consent and do-not-contact restrictions still apply.</p>}
+          {history.subscriber && <div className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
+            <p role="status">{history.subscriber.issue || "Service texts permitted"}</p>
+            <a className="underline" href="/dashboard/settings/messaging">Messaging settings</a>
+            {history.subscriber.link && <a className="ml-3 underline" href={history.subscriber.link}>Service opt-in form</a>}
+            {history.subscriber.preview && <>
+              <p>{history.subscriber.preview.body}</p>
+              <button type="button" disabled={busy} className="rounded-full bg-rose-gold-deep px-4 py-2 text-white" onClick={()=>void run("send")}>
+                Send service check-in · 1 segment · up to ${(history.subscriber.preview.charge/1000000).toFixed(6)}
+              </button>
+            </>}
+          </div>}
           {!history.historyAvailable && <p>Outgoing history is temporarily unavailable.</p>}
           <button type="button" disabled={busy} onClick={() => void run("refresh")}>Refresh messages</button>
           {unread.length > 0 && history.canMarkRead && (
@@ -173,3 +186,4 @@ function ContactThread({ contactId }: { contactId: string }) {
     </LuxuryCard>
   );
 }
+

@@ -64,7 +64,7 @@ begin
    and contact_id=matched and phone=p_phone and purpose='service'
    and campaign_sid is not distinct from a.campaign_sid
    and tollfree_verification_sid is not distinct from a.tollfree_verification_sid
-   order by captured_at desc,created_at desc limit 1 for share;
+   order by captured_at desc,created_at desc limit 1;
   if p_kind='join' and a.campaign_sid is not null and version_key ~ '^[a-f0-9]{64}$'
    and upper(trim(p_body))='JOIN '||upper(left(version_key,12))
    and not coalesce(c.dnc,false) and not coalesce(c.opt_out_requested,false)
@@ -99,4 +99,42 @@ begin
 end $$;
 revoke all on function public.isv_receive_preference(text,uuid,text,text,text,text,text,timestamptz,text,text) from public,anon,authenticated;
 grant execute on function public.isv_receive_preference(text,uuid,text,text,text,text,text,timestamptz,text,text) to service_role;
+
+-- Reserve the full quoted upper bound even for ambiguous submissions. Never retry.
+alter table public.isv_sms_dispatches add column service_charge_micros bigint,
+ add column service_body text;
+create function public.isv_claim_service_reply(p_owner text,p_assignment uuid,p_contact uuid,p_phone text,
+ p_key text,p_hash text,p_version text,p_consent uuid,p_charge bigint,p_limit bigint,p_expires timestamptz,p_body text)
+returns boolean language plpgsql security invoker set search_path=public,pg_temp as $$
+declare a public.isv_sms_assignments; used bigint; consent_id uuid;
+begin
+ select * into strict a from public.isv_sms_assignments where owner_id=p_owner and id=p_assignment and active;
+ perform pg_advisory_xact_lock(hashtextextended(p_owner||':'||a.business_id||':'||p_phone,0));
+ perform pg_advisory_xact_lock(hashtextextended('service-replies:'||p_owner,0));
+ select * into strict a from public.isv_sms_assignments where owner_id=p_owner and id=p_assignment and active for share;
+ if a.approved_purpose<>'service' or a.registration_kind<>'a2p_10dlc' or not a.messaging_enabled
+   or coalesce(p_charge,0)<=0 or coalesce(p_limit,0)<p_charge or p_expires is null or p_expires<=clock_timestamp()
+   or coalesce(length(p_body),0) not between 1 and 160
+   or not exists(select 1 from public.isv_sending_businesses where owner_id=p_owner and id=a.business_id
+     and setup_version=p_version and verified_at is not null for share)
+   or exists(select 1 from public.communication_suppressions where owner_id=p_owner and phone=p_phone and channel='sms')
+   then return false; end if;
+ select id into consent_id from public.isv_sms_consent where owner_id=p_owner and business_id=a.business_id
+   and contact_id=p_contact and phone=p_phone and purpose='service' and campaign_sid=a.campaign_sid
+   order by captured_at desc,created_at desc limit 1;
+ if consent_id is null or consent_id is distinct from p_consent or not exists(select 1 from public.isv_sms_consent
+   where id=consent_id and source='handset_service_v1' and disclosure_version='service-v1:'||p_version and status='granted')
+   then return false; end if;
+ select coalesce(sum(service_charge_micros),0) into used from public.isv_sms_dispatches
+   where owner_id=p_owner and created_at>=date_trunc('month',now(),'UTC');
+ if used+p_charge>p_limit then return false; end if;
+ if not public.isv_claim_sms(p_owner,a.id,p_contact,p_phone,p_key,p_hash,'service') then return false; end if;
+ update public.isv_sms_dispatches set service_charge_micros=p_charge,service_body=p_body
+   where owner_id=p_owner and operation_key=p_key;
+ insert into public.engagement_events(owner_id,contact_id,event_type,channel,metadata)
+  values(p_owner,p_contact,'queued','sms',jsonb_build_object('operation',p_key,'scope','service'));
+ return true;
+end $$;
+revoke all on function public.isv_claim_service_reply(text,uuid,uuid,text,text,text,text,uuid,bigint,bigint,timestamptz,text) from public,anon,authenticated;
+grant execute on function public.isv_claim_service_reply(text,uuid,uuid,text,text,text,text,uuid,bigint,bigint,timestamptz,text) to service_role;
 commit;
