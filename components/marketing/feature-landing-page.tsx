@@ -104,6 +104,13 @@ export function FeatureLandingPage({ page }: { page: FeaturePageConfig }) {
             />
           </div>
         </section>
+        {page.availability && (
+          <aside className="landing-shell" aria-label="Feature availability">
+            <p className="rounded-xl border border-taupe/30 bg-ivory p-5 text-base leading-relaxed text-ink">
+              <strong className="mb-1 block">Before you start</strong>{page.availability}
+            </p>
+          </aside>
+        )}
         <section id="workspace" className="feature-workspace landing-shell">
           <div className="feature-section-heading">
             <div>

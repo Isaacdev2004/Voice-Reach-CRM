@@ -91,6 +91,8 @@ export const ADDITIONAL_FEATURE_PAGES = {
     h1: "Thoughtful Outreach, On Autopilot",
     eyebrow: "Campaign builder",
     intro:
+      "Design follow-up once: day 0 text, day 1 email, day 3 voicemail, day 7 check-in. MyARI's campaign builder shows each step, previews RVM days, and assigns contacts when you're ready to launch.",
+    availability:
       "In Campaign Studio, set an internal goal, write a day-one recap and add a day-three check-in. Save a draft before enrolling anyone. Live channels require separate setup and permissions.",
     sections: [
       {
@@ -291,10 +293,12 @@ export const ADDITIONAL_FEATURE_PAGES = {
     h1: "AI Assist for Scripts, Emails & Texts",
     eyebrow: "AI Assistant",
     intro:
+      "Writer's block kills follow-up speed. MyARI's built-in AI Assistant helps draft SMS, email, and voice scripts you can edit and drop into campaigns - so you launch outreach faster without sounding generic.",
+    availability:
       "In an enabled workspace, use MyARI’s AI assistant to prepare a draft for review. Check names, property details and permissions yourself. Availability depends on plan and workspace settings.",
     sections: [
       {
-        h2: "Draft a personal follow-up",
+        h2: "Draft copy in seconds",
         paragraphs: [
           "Describe the lead situation - new Zillow inquiry, open-house follow-up, dormant sphere contact - and get a starting script you personalize before it sends.",
         ],

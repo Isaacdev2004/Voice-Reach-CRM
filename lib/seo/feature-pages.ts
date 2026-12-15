@@ -32,6 +32,7 @@ export type FeaturePageConfig = {
   h1: string;
   eyebrow: string;
   intro: string;
+  availability?: string;
   sections: Array<{
     h2: string;
     paragraphs: string[];
@@ -54,6 +55,8 @@ const CORE_FEATURE_PAGES = {
     h1: "Stay Connected, Effortlessly",
     eyebrow: "Automated follow-up",
     intro:
+      "Build automated follow-up sequences across SMS, email, and ringless voicemail - all inside MyARI.",
+    availability:
       "MyARI lets you draft a sequence of follow-up steps. Delivery depends on your plan, channel setup and recipient permissions.",
     sections: [
       {
@@ -147,6 +150,8 @@ const CORE_FEATURE_PAGES = {
     h1: "Conversations That Start Faster",
     eyebrow: "SMS automation",
     intro:
+      "Text is the fastest way to reach modern buyers and sellers. MyARI automates SMS follow-up so you respond in minutes - not hours - with compliance-aware controls for responsible outreach.",
+    availability:
       "Self-service subscriber sender setup is in testing. Live texting requires a separately approved sender, an enabled workspace and valid consent for the intended purpose.",
     sections: [
       {
