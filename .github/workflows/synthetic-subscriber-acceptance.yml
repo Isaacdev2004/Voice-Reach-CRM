@@ -1,0 +1,36 @@
+name: Synthetic subscriber acceptance
+on:
+  push:
+    branches: [codex/qa-checkout-recovery]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --prefer-offline
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --no-save playwright@1.56.1 axe-core@4.10.2
+          ln -s "$RUNNER_TEMP/qa/node_modules/playwright" node_modules/playwright
+          ln -s "$RUNNER_TEMP/qa/node_modules/axe-core" node_modules/axe-core
+          sudo ln -sf "$(which google-chrome)" /usr/bin/chromium
+      - name: Reproduce conflicting requests on released code
+        run: |
+          git restore --source=325f7d6680da3188e78ea0067761d142e9e34cb7 -- components/auth/clerk-sign-up.tsx components/billing/upgrade-plan-provider.tsx lib/billing/pending-plan.ts
+          if node scripts/checkout-recovery.test.cjs > "$RUNNER_TEMP/before.log" 2>&1; then exit 1; fi
+          cat "$RUNNER_TEMP/before.log"
+          grep -q '/api/billing/start-trial' "$RUNNER_TEMP/before.log"
+          grep -q '/api/billing/claim' "$RUNNER_TEMP/before.log"
+      - name: Validate checkout recovery and trial fallback
+        if: always()
+        run: |
+          git restore --source=HEAD -- components/auth/clerk-sign-up.tsx components/billing/upgrade-plan-provider.tsx lib/billing/pending-plan.ts
+          node scripts/checkout-recovery.test.cjs
