@@ -263,13 +263,13 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
   try {
     await page.goto(origin + "/dashboard/goals");
     await page
-      .getByRole("button", { name: "Record transaction", exact: true })
+      .getByRole("button", { name: "Quick entry", exact: true })
       .waitFor({ state: "visible" });
     await page.waitForFunction(
       () =>
         !document
           .querySelector("button[disabled]")
-          ?.textContent?.includes("Record transaction"),
+          ?.textContent?.includes("Quick entry"),
     );
     await page.getByText("Synthetic pending", { exact: true }).waitFor();
     ok(
@@ -357,7 +357,7 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
     checks++;
 
     await page
-      .getByRole("button", { name: "Record transaction", exact: true })
+      .getByRole("button", { name: "Quick entry", exact: true })
       .click();
     await page
       .getByText("Reference & advanced linking", { exact: true })
@@ -370,9 +370,20 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       .fill("456 Fictional Coast Lane");
     await page
       .getByLabel("Sale / transaction value (USD)", { exact: true })
-      .fill("350000");
-    await page.getByLabel("Commission rate (%)", { exact: true }).fill("2.75");
-    await page.getByLabel("Brokerage share (%)", { exact: true }).fill("25");
+      .fill("$350,000.00");
+    const method = page.getByLabel("Commission method", { exact: true });
+    const rateInput = page.getByLabel("Commission rate (%)", { exact: true });
+    await rateInput.fill("invalid");
+    await method.selectOption("flat");
+    const flatInput = page.getByLabel("Flat commission (USD)", { exact: true });
+    await flatInput.fill("$8,765.43");
+    await page.getByLabel("Brokerage share (%)", { exact: true }).fill("0%");
+    ok((await page.getByRole("dialog").innerText()).includes("$8,765.43"));
+    await flatInput.fill("invalid");
+    await method.selectOption("percent");
+    ok((await rateInput.inputValue()) === "invalid");
+    await rateInput.fill("2.75%");
+    await page.getByLabel("Brokerage share (%)", { exact: true }).fill("25%");
     await page
       .getByText("Referral fees & other expenses", { exact: true })
       .click();
@@ -384,6 +395,10 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       .getByLabel("Additional deductions (USD)", { exact: true })
       .fill("0");
     ok((await page.getByRole("dialog").innerText()).includes("$6,418.75"));
+    const saveBounds = await page
+      .getByRole("button", { name: "Save transaction", exact: true })
+      .boundingBox();
+    ok(saveBounds && saveBounds.y >= 0 && saveBounds.y + saveBounds.height <= page.viewportSize().height);
     await page.screenshot({
       path: shots + "/transaction-editor.png",
       fullPage: true,
@@ -405,6 +420,11 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     ok(f.tables.business_growth_records.length === 8);
     ok(saves === 2);
+    const savedBuyer = f.tables.business_growth_records.find(
+      x => x.payload.reference === "Synthetic new buyer",
+    );
+    ok(savedBuyer.payload.flatCommissionCents === null);
+    ok(savedBuyer.payload.commissionRateBps === 275);
     await page.reload();
     await page.getByText("Synthetic new buyer", { exact: true }).waitFor();
     ok(true);
@@ -444,7 +464,7 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       .getByLabel("Report period", { exact: true })
       .selectOption("year");
     await page
-      .getByRole("button", { name: "Record transaction", exact: true })
+      .getByRole("button", { name: "Quick entry", exact: true })
       .click();
     const count = saves;
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -462,7 +482,7 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
       .click();
     await page.goto(origin + "/dashboard/goals");
     await page
-      .getByRole("button", { name: "Record transaction", exact: true })
+      .getByRole("button", { name: "Quick entry", exact: true })
       .waitFor();
     await page.addScriptTag({ path: require.resolve("axe-core") });
     for (const [name, width, height] of [
