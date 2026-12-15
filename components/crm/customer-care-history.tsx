@@ -5,6 +5,7 @@ import { CustomerCareConsent } from "./customer-care-consent";
 import { LuxuryCard } from "@/components/crm/luxury-card";
 
 const labels = {
+  internal_home_search_qa: "Internal home-search test (one live SMS)",
   agent_check_in: "Agent check-in",
   appointment_reminder: "Appointment confirmation",
   inquiry_follow_up: "Requested information follow-up",
@@ -158,7 +159,8 @@ function ContactThread({ contactId }: { contactId: string }) {
           {review && (
             <section aria-label="Review Customer Care message">
               <p>From {review.sender} to {review.recipient} · {review.segments} SMS segments</p>
-              <p>{review.body}</p>
+              {option?.purpose === "internal_home_search_qa" && <p>Internal test · One live SMS to the authorized owner phone. No retries.</p>}
+            <p>{review.body}</p>
               {review.issue && <p>{review.issue}</p>}
               {review.confirmation && !history.optedOut && (
                 <button type="button" disabled={busy || !option} onClick={() => void run("send")}>Confirm and send</button>

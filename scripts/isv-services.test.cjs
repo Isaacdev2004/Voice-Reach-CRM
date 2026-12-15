@@ -343,6 +343,32 @@ const { fixture } = require("./campaign-audit/harness.cjs");
   };
   try {
     // No appointment, inquiry or transaction is read for this scoped check-in.
+    const testRequest = {action:"review",purpose:"internal_home_search_qa",contextId:ownContactId};
+    ok((await postHistory(testRequest)).status===409);
+    const testContact=f.tables.contacts.find(c=>c.id===ownContactId);
+    const ownerMobile=f.load("lib/messaging/owner-sms/program").OWNER_SMS.phone;
+    const originalPhone=testContact.phone;
+    testContact.phone=ownerMobile;
+    const testReview=f.load("lib/messaging/isv/customer-care-send").customerCareReview;
+    const scoped={...testRequest,ownerId:customer.ownerId,contactId:ownContactId};
+    const testPreview=await testReview(scoped);
+    ok(testPreview.issue && testPreview.segments===1);
+    const initialPolicy=f.tables.customer_care_sms_policy, previousAudit=f.tables.audit_logs;
+    process.env.CUSTOMER_CARE_833_SEND_ENABLED="test_only";
+    f.tables.customer_care_sms_policy=[{...initialPolicy[0],test_only:true,test_total_micros:5000000,cents_cap:500,
+      test_payload_hash:testPreview.hash,test_operation_key:testPreview.operation,test_contact_id:ownContactId,
+      evidence_reference:"owner-test:"+testPreview.hash,expires_at:new Date(Date.now()+800000).toISOString()}];
+    f.tables.audit_logs=[];
+    ok((await testReview(scoped)).issue);
+    f.tables.audit_logs=[{id:f.id(696),owner_id:customer.ownerId,entity_id:ownContactId,entity_type:"customer_care_consent",
+      action:"OWNER_SINGLE_SMS_AUTHORIZED",metadata:{payload:testPreview.hash,operation:testPreview.operation,
+        verification:customer.verificationSid,phone:ownerMobile,scope:"one_internal_home_search"}}];
+    ok(!(await testReview(scoped)).issue);
+    testContact.dnc=true;ok((await testReview(scoped)).issue);testContact.dnc=false;
+    f.tables.customer_care_sms_policy[0].test_only=false;ok((await testReview(scoped)).issue);
+    f.tables.customer_care_sms_policy=initialPolicy;
+    f.tables.audit_logs=previousAudit||[];testContact.phone=originalPhone;
+    process.env.CUSTOMER_CARE_833_SEND_ENABLED="true";
     const checkIn = {action:"review", purpose:"agent_check_in", contextId:f.id(697)};
     const grant = f.tables.isv_sms_consent[0];
     const original = {...grant};

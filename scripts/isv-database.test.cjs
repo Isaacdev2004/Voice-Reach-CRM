@@ -353,6 +353,7 @@ const { PGlite } = require(
   await db.exec(fs.readFileSync(path.join(__dirname, "../docs/sms-customer-care/00_tollfree_compatibility.sql"), "utf8"));
   await db.exec(fs.readFileSync(path.join(__dirname, "../docs/sms-customer-care/833-schema.proposed.sql"), "utf8"));
   await db.exec(fs.readFileSync(path.join(__dirname, "../docs/sms-customer-care/04-consent-review.sql"), "utf8"));
+  await db.exec(fs.readFileSync(path.join(__dirname, "../docs/sms-customer-care/05-single-test.sql"), "utf8"));
   const careOwner = "user_3K3RSKGuUrGj35waMWovWke7S9K";
   const careAccount = "AC"+"b".repeat(32);
   const carePhoneSid = "PN38f7779bb9d566b26a53380074699028";
@@ -408,6 +409,22 @@ const { PGlite } = require(
   const careContact=id(125),carePhone='+14075550125',receipt=id(130);
   await q("insert into contacts(id,owner_id,phone) values($1,$2,$3)",[careContact,careOwner,carePhone]);
   await q("update isv_sms_assignments set verification_source='twilio_console_review' where owner_id=$1",[careOwner]);
+  await db.exec('begin');
+  const oneKey='care:'+'e'.repeat(64), oneBody="KikRealty: Thanks for your home-search inquiry! I'd be happy to help you explore your options. Reply STOP to opt out or HELP for help.", oneHash='1'.repeat(64);
+  await q("update customer_care_sms_policy set test_only=true, enabled=true,expires_at=now()+interval '14 minutes',test_total_micros=5000000,cents_cap=500,test_contact_id=$1,test_operation_key=$2,test_payload_hash=$3,evidence_reference=$4 where owner_id=$5",
+    [careContact,oneKey,oneHash,'owner-test:'+oneHash,careOwner]);
+  const once=async(body=oneBody)=>(await q("select customer_care_sms_reserve($1,$2,$3,$4,$5,$6,$7,1,$8,$9,null) as ok",
+    [careOwner,id(123),careContact,carePhone,oneKey,oneHash,body,careAccount,carePhoneSid]))[0].ok;
+  ok(!await once());
+  await q("insert into audit_logs(id,owner_id,entity_id,entity_type,action,metadata) values($1,$2,$3,'customer_care_consent','OWNER_SINGLE_SMS_AUTHORIZED',$4)",
+    [id(144),careOwner,careContact,{phone:carePhone,scope:'one_internal_home_search',operation:oneKey,payload:oneHash,verification,body:oneBody,method:'written',marketing:false,recurring:false}]);
+  ok(!await once("modified"));
+  ok(!await once()); // other reserved costs would take the total over the cap
+  await db.exec("update isv_sms_dispatches set state='sent' where operation_key like 'care:%'; update customer_care_sms_messages set created_at=now()-interval '2 months'");
+  await db.exec("set role service_role");
+  ok(await once());
+  ok(!await once());
+  await db.exec('rollback');
   const evidence={phone:carePhone,service:true,marketing:false,verificationSid:verification,capturedAt:new Date(Date.now()-60000).toISOString(),permissionProof:'SYNTHETIC recorded opt-in',confirmationEvidence:'SYNTHETIC existing confirmation',disclosureVersion:'v1'};
   await q("insert into audit_logs(id,owner_id,entity_id,entity_type,action,metadata) values($1,$2,$3,'customer_care_consent','CUSTOMER_CARE_EVIDENCE_RECORDED',$4)",[receipt,careOwner,careContact,evidence]);
   const review=(actor=careOwner,decision='approve',ref='SYNTHETIC reviewed evidence')=>q('select customer_care_consent_review($1,$2,$3,$4,$5) ok',[actor,careContact,receipt,decision,ref]);

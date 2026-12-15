@@ -1,3 +1,4 @@
+import { OWNER_SMS } from "@/lib/messaging/owner-sms/program";
 import { agentCheckIn } from "@/lib/messaging/isv/agent-check-in";
 import { apiError, apiOk, withApiHandler } from "@/lib/api-response";
 import { requireUserId } from "@/lib/auth";
@@ -84,6 +85,8 @@ export const GET = withApiHandler<Route>(async (_request, context) => {
       };
     }),
     options: [
+      ...(phone === OWNER_SMS.phone && process.env.CUSTOMER_CARE_833_SEND_ENABLED === "test_only"
+        ? [{purpose:"internal_home_search_qa",contextId:id,date:new Date().toISOString()}] : []),
       ...(checkIn ? [checkIn] : []),
       ...(appointments.data ?? []).map((row) => ({ purpose: "appointment_reminder", contextId: row.id, date: row.starts_at })),
       ...(inquiries.data ?? []).map((row) => ({ purpose: "inquiry_follow_up", contextId: row.id, date: row.received_at })),
@@ -94,7 +97,7 @@ export const GET = withApiHandler<Route>(async (_request, context) => {
 });
 
 const CareContext = ServiceContext.extend({
-  purpose: z.union([ServiceContext.shape.purpose, z.literal("agent_check_in")]),
+  purpose: z.union([ServiceContext.shape.purpose, z.literal("agent_check_in"), z.literal("internal_home_search_qa")]),
 });
 const post = z.discriminatedUnion("action", [
   CareContext.extend({ action: z.literal("review") }),

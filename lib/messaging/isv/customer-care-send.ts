@@ -8,11 +8,12 @@ import { renderOwnerServiceMessage, type OwnerServiceContext } from "@/lib/messa
 import { loadWorkspaceSettings } from "@/lib/settings/load-workspace";
 import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { customerCareSender, inboundCustomerCareAccount } from "./customer-care";
+import { OWNER_SMS } from "@/lib/messaging/owner-sms/program";
 import { agentCheckIn } from "./agent-check-in";
 import { finishSms, resolveCredential } from "./service";
 
 const verification = customerCareSender.verificationSid;
-type Context = (OwnerServiceContext | { purpose: "agent_check_in"; contextId: string }) & { ownerId: string; contactId: string };
+type Context = (OwnerServiceContext | { purpose:"internal_home_search_qa"; contextId:string } | { purpose: "agent_check_in"; contextId: string }) & { ownerId: string; contactId: string };
 
 export async function customerCareReview(input: Context) {
   if (input.ownerId !== customerCareSender.ownerId) throw Error("Workspace unavailable");
@@ -25,7 +26,12 @@ export async function customerCareReview(input: Context) {
   const recipient = normalizeE164(contact.data?.phone ?? "");
   if (contact.error || !recipient || !/^\+1[0-9]{10}$/.test(recipient)) throw Error("Invalid contact");
   let rendered: { body:string; contextVersion:string };
-  if (input.purpose === "agent_check_in") {
+  const test = input.purpose === "internal_home_search_qa";
+  if (test) {
+    if (recipient !== OWNER_SMS.phone || input.contextId !== input.contactId)
+      throw Error("Test recipient mismatch");
+    rendered = { body: "KikRealty: Thanks for your home-search inquiry! I'd be happy to help you explore your options. Reply STOP to opt out or HELP for help.", contextVersion: "internal-home-search-qa-v1" };
+  } else if (input.purpose === "agent_check_in") {
     const grant = await agentCheckIn(input.ownerId, input.contactId, recipient, assignment.data?.business_id);
     if (!grant || input.contextId !== grant.contextId) throw Error("No current check-in permission");
     rendered = {
@@ -48,7 +54,7 @@ export async function customerCareReview(input: Context) {
   let issue = "";
   const secret = process.env.CUSTOMER_CARE_833_REVIEW_SECRET;
   if (contact.data?.dnc || contact.data?.opt_out_requested) issue = "SMS is suppressed for this contact.";
-  else if (process.env.CUSTOMER_CARE_833_SEND_ENABLED !== "true" ||
+  else if (process.env.CUSTOMER_CARE_833_SEND_ENABLED !== (test ? "test_only" : "true") ||
       process.env.ALLOW_LIVE_OUTBOUND !== "true" ||
       process.env.VERCEL_ENV !== "production" ||
       process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://qlochlyyimulyzzrzyac.supabase.co" ||
@@ -66,7 +72,7 @@ export async function customerCareReview(input: Context) {
     issue = "The Customer Care sender or message is awaiting verification.";
   else {
     const [policy, consent, suppressed, managedSuppression, existing, settings, sharedHold] = await Promise.all([
-      db.from("customer_care_sms_policy").select("enabled,expires_at,opening_month,account_sid,phone_sid,service_sid,test_only,test_contact_id,test_operation_key,test_payload_hash,test_total_micros")
+      db.from("customer_care_sms_policy").select("evidence_reference,cents_cap,enabled,expires_at,opening_month,account_sid,phone_sid,service_sid,test_only,test_contact_id,test_operation_key,test_payload_hash,test_total_micros")
         .eq("owner_id", input.ownerId).eq("assignment_id", sender.id).maybeSingle(),
       db.from("isv_sms_consent").select("id,status,source,proof_reference,disclosure_version,captured_at")
         .eq("owner_id", input.ownerId).eq("business_id", sender.business_id).eq("contact_id", input.contactId)
@@ -83,16 +89,21 @@ export async function customerCareReview(input: Context) {
     ]);
     if (sharedHold || suppressed.error || managedSuppression.error || suppressed.data?.length || managedSuppression.data?.length)
       issue = "SMS suppression prevents delivery or could not be verified.";
-    else if (consent.error || consent.data?.status !== "granted" ||
+    else if (consent.error || (test ? consent.data?.status === "revoked" : (
+        consent.data?.status !== "granted" ||
         (input.purpose === "agent_check_in" && consent.data.id !== input.contextId) ||
         consent.data.source !== "verified_customer_care_confirmation" ||
         !consent.data.proof_reference?.trim() || !consent.data.disclosure_version?.trim() ||
-        !(Date.parse(consent.data.captured_at) <= Date.now()))
+        !(Date.parse(consent.data.captured_at) <= Date.now()))))
       issue = "Verified Customer Care consent is required.";
     else if (policy.error || !policy.data?.enabled || !(Date.parse(policy.data.expires_at) > Date.now()) ||
         policy.data.opening_month !== new Date().toISOString().slice(0, 7) + "-01" ||
         policy.data.account_sid !== sender.account_sid || policy.data.phone_sid !== sender.phone_sid ||
         policy.data.service_sid !== sender.messaging_service_sid ||
+        (test && (segments !== 1 || policy.data.test_only !== true ||
+          policy.data.test_total_micros !== 5_000_000 || policy.data.cents_cap !== 500 ||
+          Date.parse(policy.data.expires_at) > Date.now() + 900_000 ||
+          policy.data.evidence_reference !== "owner-test:" + hash)) ||
         (policy.data.test_only && (policy.data.test_contact_id!==input.contactId || policy.data.test_operation_key!==operation || policy.data.test_payload_hash!==hash || !policy.data.test_total_micros)))
       issue = "Customer Care spending authorization is unavailable.";
     else if (existing.error || existing.data) issue = "This service message is already recorded or awaiting reconciliation.";
@@ -101,6 +112,15 @@ export async function customerCareReview(input: Context) {
       quietHoursEnd: settings.workspace.quietHoursEnd,
       timeZone: settings.profile.timezone,
     })) issue = "Delivery is restricted by workspace quiet hours.";
+  }
+  if (test && !issue) {
+    const proof = await db.from("audit_logs").select("id").eq("owner_id",input.ownerId)
+      .eq("entity_type","customer_care_consent").eq("entity_id",input.contactId)
+      .eq("action","OWNER_SINGLE_SMS_AUTHORIZED").eq("metadata->>payload",hash)
+      .eq("metadata->>phone",recipient).eq("metadata->>operation",operation)
+      .eq("metadata->>verification",verification).eq("metadata->>scope","one_internal_home_search")
+      .maybeSingle();
+    if (proof.error || !proof.data) issue = "One-time permission required.";
   }
   return { body, recipient, sender, segments, issue, operation, hash };
 }
