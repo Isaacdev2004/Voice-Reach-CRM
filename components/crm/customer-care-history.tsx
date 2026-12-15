@@ -22,6 +22,10 @@ type History = {
 type Review = { recipient: string; sender: string; body: string; segments: number; issue: string; confirmation: string | null };
 
 export function CustomerCareHistory({ contactId }: { contactId: string }) {
+  return <ContactThread key={contactId} contactId={contactId} />;
+}
+
+function ContactThread({ contactId }: { contactId: string }) {
   const url = `/api/contacts/${encodeURIComponent(contactId)}/customer-care`;
   const [history, setHistory] = useState<History | null>(null);
   const [notice, setNotice] = useState("");
@@ -38,7 +42,6 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
   }, [url]);
 
   useEffect(() => {
-    setHistory(null); setChoice(""); setReview(null); setNotice("");
     const controller = new AbortController();
     void refresh(controller.signal).catch(() => {
       if (!controller.signal.aborted) setNotice("Customer Care history is temporarily unavailable.");
@@ -46,13 +49,14 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
     return () => controller.abort();
   }, [refresh]);
 
-  const pending = history?.outbound.some(row =>
-    ["Submitted","Sent","Awaiting reconciliation"].includes(row.status) &&
-    Date.parse(row.created_at) > Date.now() - 300_000);
+  const pending = history?.outbound.find(row =>
+    ["Submitted","Sent","Awaiting reconciliation"].includes(row.status))?.created_at;
   useEffect(() => {
-    if (!pending) return;
+    if (!pending || !(Date.parse(pending) > Date.now() - 300_000)) return;
     const controller = new AbortController();
+    let attempts = 0;
     const timer = window.setInterval(() => {
+      if (++attempts >= 30) window.clearInterval(timer);
       if (!document.hidden) void refresh(controller.signal).catch(() => undefined);
     }, 10_000);
     return () => { controller.abort(); window.clearInterval(timer); };
@@ -157,7 +161,7 @@ export function CustomerCareHistory({ contactId }: { contactId: string }) {
               <p>{review.body}</p>
               {review.issue && <p>{review.issue}</p>}
               {review.confirmation && !history.optedOut && (
-                <button type="button" disabled={busy} onClick={() => void run("send")}>Confirm and send</button>
+                <button type="button" disabled={busy || !option} onClick={() => void run("send")}>Confirm and send</button>
               )}
               <button type="button" disabled={busy} onClick={() => setReview(null)}>Cancel review</button>
             </section>

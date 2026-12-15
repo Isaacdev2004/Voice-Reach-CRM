@@ -109,8 +109,10 @@ No activation SQL with invented cost/recipient/hash is supplied. Obtain those ac
 Unexpected unsolicited incoming traffic is outside app dispatch control; verify existing provider
 balance/auto-recharge/limit behavior and agree the emergency response, without changing billing here.
 
-After explicit scope/fee approval: one appointment confirmation to one owner-controlled consenting
-recipient, one reply, then STOP. Record SM SID; distinguish submitted from carrier-delivered. Verify
+Use Settings → Messaging → Try SMS without sending for routine testing. It runs locally and
+requires no provider, recipient, appointment, inquiry or transaction. Never create a placeholder record.
+For a separately authorized live test, use one registered message with matching consent and
+a bounded spending policy. Record the provider SID and distinguish submitted from carrier-delivered. Verify
 signed receipt, owner-only conversation, metrics, durable STOP and read-only blocked eligibility.
 Do NOT send again after STOP, auto-resume campaigns, retry an uncertain submission or add HELP/START
 live messages to this test without another explicit scope/cost approval. Synthetic tests are not live acceptance.
@@ -119,7 +121,7 @@ live messages to this test without another explicit scope/cost approval. Synthet
 
 - Account-specific outbound/inbound/all-carrier rates, currency, current balance and opening spend
   (including pending/uncertain events and other owner-provider usage); existing auto-recharge/limit terms.
-- Designated controlled recipient/carrier/country, actual owned appointment and exact approved reply text.
+- Designated controlled recipient, applicable destination pricing and the exact in-scope message.
   Do not run a paid Lookup request just to identify the carrier. Use owner information or existing logs.
 - Actual no-MG STOP/HELP/START response behavior/text, number of acknowledgments and which are billable.
   Exact submitted confirmation text and actual recipient consent and confirmation evidence.

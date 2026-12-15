@@ -76,9 +76,12 @@ export function ManagedMessagingSetup() {
       if (!r.ok) throw Error();
       const data = await r.json();
       setSnapshot((old) => (old ? { ...old, saved: data.saved } : old));
-      setNotice(
-        "Your setup details are saved. Check sender status above before sending.",
-      );
+      setNotice("Your setup details are saved.");
+      const refreshed = await fetch("/api/messaging/setup", { cache: "no-store" })
+        .then(response => response.ok ? response.json() : null)
+        .catch(() => null);
+      if (refreshed) setSnapshot(refreshed);
+      else setNotice("Your setup details are saved. Reload to check current sender status.");
     } catch {
       setNotice(
         "We could not save these details. Your entries are still here; check the fields and retry.",

@@ -80,8 +80,11 @@ export const POST = withApiHandler(async (request) => {
     );
   try {
     const saved = await saveMessagingSetup(owner, parsed.data);
-    if (saved.setup.channels.includes("sms") && process.env.MANAGED_SMS_REGISTRATION_ENABLED === "true")
-      await submitRegistration(owner, saved.setup, saved.version);
+    if (process.env.MANAGED_SMS_REGISTRATION_ENABLED === "true") {
+      // Existing assignments must still invalidate stale approval when business details change.
+      if (saved.setup.channels.includes("sms") || (await registrationSnapshot(owner)).state !== "required")
+        await submitRegistration(owner, saved.setup, saved.version);
+    }
     return apiOk({ saved, sendingEnabled: false, provisioningEnabled: false });
   } catch {
     return apiError("Setup could not be saved. Please retry.", { status: 503 });
