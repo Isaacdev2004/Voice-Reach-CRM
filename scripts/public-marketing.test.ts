@@ -102,7 +102,7 @@ assert.equal(
 assert.ok(existsSync("public/brand/product-captures/builder.webp"));
 
 import { referralProvider } from "../lib/marketing/referral";
-import { articleSchema, softwareApplicationSchema } from "../lib/seo/schema";
+import { articleSchema, productPageSchema, softwareApplicationSchema } from "../lib/seo/schema";
 import { planById } from "../lib/billing/plans";
 import sitemap from "../app/sitemap";
 const urls = sitemap();
@@ -117,3 +117,8 @@ assert.equal(referralProvider("https://www.google.com/search?q=private"), "googl
 assert.equal(referralProvider("https://chatgpt.com/c/example"), "chatgpt.com");
 assert.equal(referralProvider("https://google.com.example.com"), undefined);
 assert.equal(referralProvider("https://www.myari.io/"), undefined);
+for (const page of Object.values(FEATURE_PAGES)) {
+  const schema = productPageSchema({ name: page.title, description: page.description, url: page.path });
+  assert.equal(schema.url, "https://www.myari.io" + page.path);
+  assert.equal(schema.about["@id"], softwareApplicationSchema()["@id"]);
+}

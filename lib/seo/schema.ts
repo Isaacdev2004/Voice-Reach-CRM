@@ -35,21 +35,33 @@ export function websiteSchema() {
   };
 }
 
-export function softwareApplicationSchema(options?: {
-  name?: string;
-  description?: string;
-  url?: string;
-}) {
+export function productPageSchema(options: { name: string; description: string; url: string }) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: options.name,
+    description: options.description,
+    url: absoluteUrl(options.url),
+    about: {
+      "@type": "SoftwareApplication",
+      "@id": SITE_URL + "/#crm",
+      name: `${BRAND_NAME} CRM`,
+      url: SITE_URL,
+    },
+  };
+}
+
+export function softwareApplicationSchema() {
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    name: options?.name ?? `${BRAND_NAME} CRM`,
+    "@id": SITE_URL + "/#crm",
+    name: `${BRAND_NAME} CRM`,
     applicationCategory: "BusinessApplication",
     applicationSubCategory: "Customer Relationship Management",
     operatingSystem: "Web",
-    url: options?.url ?? SITE_URL,
+    url: SITE_URL,
     description:
-      options?.description ??
       "Real estate CRM for contact organization, pipeline tracking, tasks and follow-up campaigns. Availability varies by plan and channel.",
     offers: {
       "@type": "Offer",
