@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import { LEGAL_ENTITY, LEGAL_CONTACT_EMAIL } from "@/lib/legal/company";
 import { OptInQR } from "./opt-in-qr";
 import { SmsPractice } from "./sms-practice";
 import type { MessagingSetup } from "@/lib/messaging/setup-schema";
@@ -41,6 +42,7 @@ export function ManagedMessagingSetup() {
       consentAcknowledged: boolean;
     }
   >(EMPTY);
+  const [edited, setEdited] = useState(false);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
     [busy, setBusy] = useState(true),
     [notice, setNotice] = useState("");
@@ -55,13 +57,25 @@ export function ManagedMessagingSetup() {
         if (active) {
           setSnapshot(data);
           if (data.saved) setForm(data.saved.setup);
-          else {
+          else if (data.team) {
+            // Do not borrow a real-estate Brand Kit for the separate MyARI support sender.
+            setForm({
+              ...EMPTY,
+              businessName: LEGAL_ENTITY,
+              businessEmail: LEGAL_CONTACT_EMAIL,
+              website: "https://www.myari.io",
+              privacyUrl: "https://www.myari.io/privacy",
+              termsUrl: "https://www.myari.io/terms",
+              useCase: "MyARI provides account access, workspace setup and support ticket updates to existing subscribers who request help. No promotions or real estate marketing.",
+              consentDescription: "Existing subscribers review the optional MyARI service disclosure and text JOIN with the displayed code from their registered phone. Frequency varies. Message and data rates may apply. STOP opts out. HELP requests help.",
+            });
+          } else {
             const kit = await fetch("/api/settings/brand-kit", {cache:"no-store"})
               .then(r => r.ok ? r.json() : null).then(r=>r?.kit).catch(()=>null);
-            if (active && (kit||data.team)) setForm(old=>({...old,
-              agentName:kit?.agentName||"", businessName:kit?.businessName||(data.team?"MyARI":""),
-              businessEmail:kit?.email||(data.team?"hello@myari.io":""), businessPhone:kit?.phone||"",
-              address:kit?.address||"", website:kit?.website||(data.team?"https://www.myari.io":"")}));
+            if (active && kit) setForm(old=>({...old,
+              agentName:kit?.agentName||"", businessName:kit?.businessName||"",
+              businessEmail:kit?.email||"", businessPhone:kit?.phone||"",
+              address:kit?.address||"", website:kit?.website||""}));
           }
         }
       })
@@ -97,7 +111,7 @@ export function ManagedMessagingSetup() {
   const quote = snapshot?.quote;
   const usd = (n:number) => (n/1000000).toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:6});
   async function register() {
-    if (!snapshot?.offer || busy) return;
+    if (!snapshot?.offer || busy || edited) return;
     setBusy(true);
     const result = await fetch("/api/messaging/setup?action=register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(snapshot.offer)}).catch(()=>null);
     setNotice(result?.ok?"Registration submitted. Sending remains off.":"Submission is unconfirmed. Check sender status before trying again.");
@@ -117,6 +131,8 @@ export function ManagedMessagingSetup() {
       });
       if (!r.ok) throw Error();
       const data = await r.json();
+      setForm(data.saved.setup);
+      setEdited(false);
       setSnapshot((old) => (old ? { ...old, offer:null, link:null, quote:null, saved: data.saved } : old));
       setNotice("Your setup details are saved.");
       const refreshed = await fetch("/api/messaging/setup", { cache: "no-store" })
@@ -231,7 +247,8 @@ export function ManagedMessagingSetup() {
         <p>{quote ? <>Registration {usd(quote.registration)} once · Monthly {usd(quote.monthly)} · Per segment {usd(quote.outbound)} sent / {usd(quote.inbound)} received · Carrier fee up to {usd(quote.carrier)} per segment · Monthly service check-in limit {usd(quote.limit)}. Quote expires {new Date(quote.expires).toLocaleDateString()}.</> :
           "Setup and practice cost $0. Registration, monthly sender, incoming and outgoing segment rates and carrier fees are awaiting a quote. No purchase is made here."}</p>
         {quote && snapshot?.used!=null && <p>Service texts this month · {usd(snapshot.used)} reserved · {usd(Math.max(0,quote.limit-snapshot.used))} remaining. Includes submissions awaiting a delivery result.</p>}
-        {quote && snapshot?.offer && <div className="space-y-2">
+        {edited && snapshot?.offer && <p role="status">Save your changes and review the updated rates before registering.</p>}
+        {!edited && quote && snapshot?.offer && <div className="space-y-2">
           <p>Register the saved Customer Care program for {snapshot.saved?.setup.businessName} at the rates above. This authorizes registration and recurring fees only. Sending stays off.</p>
           <button type="button" disabled={busy} className="rounded-full border px-4 py-2" onClick={()=>void register()}>Accept rates and register sender</button>
         </div>}
@@ -240,11 +257,13 @@ export function ManagedMessagingSetup() {
       <SmsPractice />
       {notice && <p role="status" className="break-all text-sm">{notice}</p>}
       <form
+        onChangeCapture={() => setEdited(true)}
         onSubmit={save}
         className="rounded-2xl border border-outline-variant/20 bg-white p-5 sm:p-6"
       >
         <fieldset disabled={busy || !snapshot} className="space-y-5">
           <h2 className="font-serif text-2xl">Business & sender details</h2>
+          {snapshot?.team && !snapshot.saved && <p>MyARI subscriber support only. Verify the legal name, representative, business phone and address before saving. Keep the separate KikRealty number out of this program.</p>}
           <div className="grid gap-4 sm:grid-cols-2">
             {field("businessName", "Legal business or trading name")}
             {field("agentName", "Agent name")}

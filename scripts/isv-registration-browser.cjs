@@ -88,7 +88,8 @@ const esbuild = require("esbuild"),
         JSON.stringify({
           success: true,
           saved,
-          ...(saved && req.headers.referer?.endsWith("/approved") ? {link:"/b/sms/fixture",quote:{registration:1500000,monthly:2000000,inbound:9000,outbound:11000,carrier:4000,limit:25000000,expires:"2099-01-01"}}:{}),
+          team: req.headers.referer?.endsWith("/team"),
+          ...(saved && req.headers.referer?.endsWith("/approved") ? {offer:"a".repeat(64),link:"/b/sms/fixture",quote:{registration:1500000,monthly:2000000,inbound:9000,outbound:11000,carrier:4000,limit:25000000,expires:"2099-01-01"}}:{}),
           channels: ["sms", "email", "voicemail"].map((channel) => ({
             channel,
             state: "pending_verification",
@@ -143,6 +144,12 @@ const esbuild = require("esbuild"),
       return route.continue();
     });
     const page = await context.newPage();
+    await page.goto(origin+"/team");
+    await page.waitForFunction(()=>document.querySelector('input[type="email"]')?.value==="hello@myari.io");
+    ok(await page.getByLabel("Legal business or trading name").inputValue()==="Kikzeny Cartagena LLC");
+    ok(await page.getByLabel("Privacy policy URL").inputValue()==="https://www.myari.io/privacy");
+    ok(await page.getByLabel("Terms URL").inputValue()==="https://www.myari.io/terms");
+    ok(!await page.getByRole("checkbox").last().isChecked() && posts===0);
     for (const [width, height] of [
       [1440, 900],
       [768, 1024],
@@ -270,6 +277,10 @@ const esbuild = require("esbuild"),
     ok(await page.evaluate(()=>sessionStorage.getItem("selected")==="b"));
     await page.goto(origin+"/approved");
     await page.getByText(/Registration .*1.50 once/).waitFor();
+    const register = page.getByRole("button", {name:"Accept rates and register sender"});
+    ok(await register.isVisible());
+    await page.getByLabel("Agent name", {exact:true}).fill("Edited representative");
+    ok(!await register.count() && posts===2);
     const qr = page.locator("canvas");
     await qr.waitFor();
     ok(await qr.evaluate(c=>c.width>=384 && c.toDataURL().startsWith("data:image/png")));

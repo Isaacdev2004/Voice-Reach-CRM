@@ -29,6 +29,6 @@ export default async function MessagingSetupPage() {
       {testLink}
     </main>
   );
-  return <>{selector}{testLink}<ManagedMessagingSetup /></>;
+  return <>{selector}{testLink}<ManagedMessagingSetup key={userId} /></>;
 }
 
