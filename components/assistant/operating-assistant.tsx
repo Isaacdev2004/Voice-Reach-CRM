@@ -151,11 +151,11 @@ export function OperatingAssistant({
   }, [owner]);
   const lastBrief = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (state.open && state.brief && lastBrief.current !== state.brief) {
-      lastBrief.current = state.brief;
-      setCommand((current) => current || state.brief || "");
+    if (state.open && state.launchBrief && lastBrief.current !== state.launchBrief) {
+      lastBrief.current = state.launchBrief;
+      setCommand((current) => current || state.launchBrief || "");
     }
-  }, [state.open, state.brief]);
+  }, [state.open, state.launchBrief]);
   const history = useCallback(async () => {
     try {
       const r = await fetch("/api/assistant/history", {
