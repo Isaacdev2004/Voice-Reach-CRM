@@ -72,6 +72,11 @@ function OwnedAiAssistantProvider({ children }: { children: ReactNode }) {
   const openAssistant = useCallback((params: Partial<AiAssistantState>) => {
     setState((prev) => ({
       ...prev,
+      // Changing layout retains the draft. A different CRM record starts clean.
+      ...(params.context && (
+        params.context.contactId !== prev.context.contactId ||
+        params.context.campaignName !== prev.context.campaignName
+      ) ? { brief: undefined } : {}),
       ...params,
       mode: params.mode === "overlay" ? "overlay" : "workspace",
       open: true,
