@@ -74,3 +74,14 @@ export function clearPendingPlan() {
     window.localStorage.removeItem(PERIOD_KEY);
   } catch { /* Storage is optional. */ }
 }
+
+// A checkout callback can lose its query string during authentication.
+// Let the paid claim finish before considering a separate cardless trial.
+export function pendingCheckoutSession(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem("ari_checkout_session_id");
+  } catch {
+    return null;
+  }
+}
