@@ -881,26 +881,35 @@ export function CampaignBuilderPage({ newsletterMode = false }: { newsletterMode
                 Campaign goals
               </h3>
             </div>
-            {campaign.goals.length > 0 ? (
-              <ul className="space-y-3">
-                {campaign.goals.map((goal) => (
-                  <li
-                    key={goal}
-                    className="flex items-start gap-2 text-[14px] text-slate-text"
-                  >
-                    <Icon
-                      name="check_circle"
-                      className="mt-0.5 shrink-0 text-emerald-muted"
-                    />
-                    {goal}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[14px] text-taupe">
-                Optional - add goals in a future update.
-              </p>
-            )}
+            <p className="mb-3 text-sm text-slate-text">What should this campaign accomplish? Goals stay in your draft and are never sent as message copy.</p>
+            <ol className="space-y-3">
+              {campaign.goals.map((goal, index) => (
+                <li key={index} className="flex min-w-0 items-start gap-2">
+                  <textarea
+                    aria-label={`Campaign goal ${index + 1}`}
+                    className={cn(inputClass, "min-w-0 flex-1")}
+                    placeholder="Book a first consultation"
+                    rows={2}
+                    maxLength={2000}
+                    value={goal}
+                    onChange={event => {
+                      const value = event.currentTarget.value;
+                      setCampaign(prev => ({ ...prev, goals: prev.goals.map((g, i) => i === index ? value : g) }));
+                    }}
+                  />
+                  <button type="button" className="p-2 text-sm underline"
+                    aria-label={`Remove goal ${index + 1}`}
+                    onClick={() => setCampaign(prev => ({ ...prev, goals: prev.goals.filter((_, i) => i !== index) }))}>
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <button type="button" className="cl-button mt-3"
+              disabled={campaign.goals.length >= 100 || campaign.goals.some(g => !g.trim())}
+              onClick={() => setCampaign(prev => ({ ...prev, goals: [...prev.goals, ""] }))}>
+              Add goal
+            </button>
           </LuxuryCard>
 
         </div>

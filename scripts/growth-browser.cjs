@@ -236,7 +236,7 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
   const { chromium } = require("playwright-core"),
     browser = await chromium.launch({
       headless: true,
-      ...(fs.existsSync("/usr/bin/chromium")
+      ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : fs.existsSync("/usr/bin/chromium")
         ? { executablePath: "/usr/bin/chromium" }
         : {}),
       args: ["--no-sandbox"],
@@ -277,6 +277,25 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
         "OTHER WORKSPACE PRIVATE",
       ),
     );
+    await page.getByText("Explore another planning scenario", {exact:true}).click();
+    const field = name => page.getByLabel(name, {exact:true});
+    const calculate = () => page.getByRole("button", {name:"Calculate closings required"}).click();
+    await field("Net income target (USD)").fill("$107,000");
+    await field("Average sale price (USD)").fill("$350,000");
+    await field("Brokerage share for planning (%)").fill("25%");
+    await field("Average fees per closing (USD)").fill("800");
+    await calculate();
+    ok(await page.getByText(/Enter commission rate/).isVisible());
+    await field("Assumed commission rate (%)").fill("2.75%");
+    ok(!(await page.getByText(/Enter commission rate/).isVisible()));
+    await calculate();
+    await page.getByRole("button", {name:"Compare this scenario"}).click();
+    await field("Assumed commission rate (%)").fill("3%");
+    await calculate();
+    ok(await page.getByText(/1 fewer closing compared/).isVisible());
+    await field("Net income target (USD)").fill("$80,000");
+    ok(!(await page.getByText("First scenario").isVisible()));
+    await page.getByText("Explore another planning scenario", {exact:true}).click();
     ok((await page.locator("body").innerText()).includes("$7,000"));
     ok(
       (await page

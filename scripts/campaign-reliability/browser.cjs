@@ -27,6 +27,7 @@ const esbuild = require("esbuild");
     define: { "process.env.NODE_ENV": '"development"' },
   });
   const css =
+    fs.readFileSync(path.join(root, "components/newsletters/newsletter-workspace.css"), "utf8") + "\n" +
     fs
       .readdirSync(path.join(root, ".next/static/css"))
       .filter((x) => x.endsWith(".css"))
@@ -109,6 +110,15 @@ const esbuild = require("esbuild");
     ok(await newsletter.getByLabel("Newsletter content", {exact:true}).inputValue() === "SYNTHETIC retained content. No message sent.");
     await newsletter.getByRole("button", {name:"Save Draft",exact:true}).click();
     ok(await newsletter.evaluate(() => Object.values(JSON.parse(localStorage.getItem("qa-server") || "{}")).length) === 1);
+    await newsletter.goto(origin + "/dashboard/newsletters?library");
+    const filter = newsletter.getByLabel("Find a saved draft");
+    const results = newsletter.locator(".newsletter-drafts h3");
+    await filter.fill(" BUYER ");
+    ok((await results.allTextContents()).join() === "Buyer brief");
+    await filter.fill("unmatched");
+    ok(await results.count() === 0);
+    await newsletter.getByRole("button", {name: "Clear draft search"}).click();
+    ok(await results.count() === 2);
     await newsletter.close();
     await page.goto(origin + "/dashboard/campaigns");
     page.setDefaultTimeout(10000);
@@ -119,6 +129,10 @@ const esbuild = require("esbuild");
     await page.waitForFunction(
       () => !document.querySelector("fieldset").disabled,
     );
+    await page.getByRole("button", { name: "Add goal", exact: true }).click();
+    await page.getByLabel("Campaign goal 1", { exact: true }).fill("Book a tour");
+    await page.getByRole("button", { name: "Add goal", exact: true }).click();
+    await page.getByRole("button", { name: "Remove goal 2" }).click();
     await page
       .getByLabel("Campaign name", { exact: true })
       .fill("Commercial preserved");
@@ -141,6 +155,8 @@ const esbuild = require("esbuild");
         "Commercial preserved",
     );
     checks++;
+    ok((await page.getByLabel("Campaign goal 1", { exact: true }).inputValue()) === "Book a tour");
+    ok((await page.getByLabel("Campaign goal 2", { exact: true }).count()) === 0);
     await page.evaluate(() => (window.__mode = "offline"));
     await page
       .getByLabel("Campaign description", { exact: true })
