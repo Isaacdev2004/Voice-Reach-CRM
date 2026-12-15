@@ -1,3 +1,4 @@
+import { WalkthroughButton, WalkthroughProvider } from "./public-walkthrough";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/marketing/breadcrumbs";
 import { JsonLd } from "@/components/marketing/json-ld";
@@ -5,21 +6,24 @@ import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { StartFreeButton } from "@/components/landing/start-free-button";
 import { trialCtaLabel } from "@/lib/marketing/site-offer";
 import { RESOURCE_EDITORIAL, type ResourceArticle } from "@/lib/seo/resource-articles";
-import { articleSchema, breadcrumbSchema } from "@/lib/seo/schema";
+import { articleSchema, breadcrumbSchema, faqPageSchema } from "@/lib/seo/schema";
 
 type ResourceArticlePageProps = {
   article: ResourceArticle;
 };
 
 export function ResourceArticlePage({ article }: ResourceArticlePageProps) {
+  const spanish = article.lang === "es";
   const schema = [
+    ...(article.faq?.length ? [faqPageSchema(article.faq)] : []),
     articleSchema({
       title: article.title,
       description: article.description,
       path: article.path,
       publishedAt: article.publishedAt,
       modifiedAt: article.updatedAt ?? article.publishedAt,
-      authorName: article.author ?? RESOURCE_EDITORIAL.author,
+      authorName: article.author,
+      language: article.lang,
     }),
     breadcrumbSchema([
       { name: "Home", path: "/" },
@@ -39,7 +43,7 @@ export function ResourceArticlePage({ article }: ResourceArticlePageProps) {
         ]}
       />
 
-      <article className="bg-cream pb-12 md:pb-16">
+      <article lang={article.lang} className="bg-cream pb-12 md:pb-16">
         <header className="landing-shell mx-auto max-w-[44rem] public-reading-column py-8 md:py-12">
           <p className="text-[12px] font-semibold uppercase tracking-[0.2em] text-rose-gold-deep">
             {article.category}
@@ -51,8 +55,9 @@ export function ResourceArticlePage({ article }: ResourceArticlePageProps) {
             {article.description}
           </p>
           <p className="mt-4 text-[15px] text-taupe">
-            By {article.author ?? RESOURCE_EDITORIAL.author} ·{" "}
-            {new Date(article.publishedAt).toLocaleDateString("en-US", {
+            {spanish ? "Por" : "By"} {article.author ?? RESOURCE_EDITORIAL.author} ·{" "}
+            {new Date(article.publishedAt).toLocaleDateString(spanish ? "es-US" : "en-US", {
+              timeZone: "UTC",
               month: "long",
               day: "numeric",
               year: "numeric",
@@ -61,14 +66,15 @@ export function ResourceArticlePage({ article }: ResourceArticlePageProps) {
               <>
                 {" "}
                 · Updated{" "}
-                {new Date(article.updatedAt).toLocaleDateString("en-US", {
+                {new Date(article.updatedAt).toLocaleDateString(spanish ? "es-US" : "en-US", {
+              timeZone: "UTC",
                   month: "long",
                   day: "numeric",
                   year: "numeric",
                 })}
               </>
             ) : null}{" "}
-            · {article.readTimeMinutes} min read
+            · {article.readTimeMinutes} {spanish ? "min de lectura" : "min read"}
           </p>
           <p className="mt-2 text-[15px] italic text-taupe">
             {article.editorialNote ?? RESOURCE_EDITORIAL.editorialNote}
@@ -104,6 +110,13 @@ export function ResourceArticlePage({ article }: ResourceArticlePageProps) {
               ) : null}
             </section>
           ))}
+          {article.faq?.length ? <section>
+            <h2 className="font-serif text-2xl font-semibold text-ink">{spanish ? "Preguntas frecuentes" : "Frequently asked questions"}</h2>
+            {article.faq.map(({q,a}) => <details key={q} className="mt-4 rounded-xl bg-ivory p-5">
+              <summary className="cursor-pointer font-semibold text-ink">{q}</summary>
+              <p className="mt-3 leading-relaxed text-slate-text">{a}</p>
+            </details>)}
+          </section> : null}
         </div>
 
         {(article.citations ?? RESOURCE_EDITORIAL.defaultCitations).length ? (
@@ -126,7 +139,7 @@ export function ResourceArticlePage({ article }: ResourceArticlePageProps) {
         ) : null}
 
         <aside className="landing-shell mx-auto mt-12 max-w-[44rem] public-reading-column rounded-2xl border border-outline-variant/15 bg-ivory p-6 md:p-8">
-          <h2 className="font-serif text-[20px] font-semibold text-ink">Related from MyARI</h2>
+          <h2 className="font-serif text-[20px] font-semibold text-ink">{spanish ? "Más recursos de MyARI" : "Related from MyARI"}</h2>
           <ul className="mt-4 space-y-2">
             {article.productLinks.map((link) => (
               <li key={link.href}>
@@ -139,6 +152,10 @@ export function ResourceArticlePage({ article }: ResourceArticlePageProps) {
         </aside>
 
         <div className="landing-shell mx-auto mt-10 max-w-[44rem] public-reading-column text-center">
+          <div className="mb-5 flex flex-wrap items-center justify-center gap-4" lang="en">
+            <WalkthroughProvider><WalkthroughButton /></WalkthroughProvider>
+            <Link href="/contact" className="font-medium text-rose-gold-deep underline">{spanish ? "Solicitar una demostración" : "Request a brokerage demo"}</Link>
+          </div>
           <StartFreeButton location={`article-${article.slug}`} label={trialCtaLabel()} showArrow />
         </div>
       </article>

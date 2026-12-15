@@ -1,3 +1,4 @@
+import { planById } from "@/lib/billing/plans";
 import { BRAND_NAME } from "@/lib/brand";
 import { absoluteUrl, SITE_URL } from "@/lib/seo/site";
 
@@ -8,6 +9,7 @@ export function organizationSchema() {
     "@context": "https://schema.org",
     "@type": "Organization",
     name: `${BRAND_NAME} CRM`,
+    founder: { "@type": "Person", name: "Kikzeny Cartagena" },
     alternateName: ["MyARI Real Estate CRM", "MyARI Lead Follow-Up"],
     url: SITE_URL,
     logo: absoluteUrl("/brand/ari-logo.png"),
@@ -48,12 +50,12 @@ export function softwareApplicationSchema(options?: {
     url: options?.url ?? SITE_URL,
     description:
       options?.description ??
-      "Real estate CRM with automated SMS, email, and ringless voicemail follow-up for agents.",
+      "Real estate CRM for contact organization, pipeline tracking, tasks and follow-up campaigns. Availability varies by plan and channel.",
     offers: {
       "@type": "Offer",
-      price: "0",
+      price: planById("starter")?.price,
       priceCurrency: "USD",
-      description: "14-day free trial",
+      description: "Standard CRM Starter monthly founding-member price in USD, subject to availability.",
       url: absoluteUrl("/pricing"),
     },
     provider: {
@@ -84,10 +86,12 @@ export function articleSchema(options: {
   publishedAt: string;
   modifiedAt?: string;
   authorName?: string;
+  language?: string;
 }) {
   return {
     "@context": "https://schema.org",
     "@type": "Article",
+    inLanguage: options.language ?? "en",
     headline: options.title,
     description: options.description,
     url: absoluteUrl(options.path),
