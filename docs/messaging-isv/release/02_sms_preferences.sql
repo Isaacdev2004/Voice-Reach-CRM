@@ -171,4 +171,11 @@ begin
 end $$;
 revoke all on function public.isv_hold_unsubscribed(text,uuid,text,text) from public,anon,authenticated;
 grant execute on function public.isv_hold_unsubscribed(text,uuid,text,text) to service_role;
+create function public.isv_service_usage(p_owner text)
+returns bigint language sql stable security invoker set search_path=pg_catalog,pg_temp as $$
+ select coalesce(sum(service_charge_micros),0)::bigint from public.isv_sms_dispatches
+  where owner_id=p_owner and created_at>=date_trunc('month',now(),'UTC')
+$$;
+revoke all on function public.isv_service_usage(text) from public,anon,authenticated;
+grant execute on function public.isv_service_usage(text) to service_role;
 commit;

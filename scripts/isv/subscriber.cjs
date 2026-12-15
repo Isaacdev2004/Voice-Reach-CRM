@@ -44,6 +44,11 @@ module.exports = async function subscriber() {
     version: saved.version,
   };
   process.env.MANAGED_SMS_QUOTES = JSON.stringify({ [owner]: quote });
+  let usage = 0;
+  stubs["@/lib/supabaseAdmin"].supabaseAdmin.rpc = async (name) => {
+    assert.equal(name, "isv_service_usage");
+    return { data: usage, error: null };
+  };
   const { smsQuote, publicProgram } = f.load("lib/messaging/isv/subscriber");
   assert.equal(smsQuote("other", saved.version), null);
   assert.equal(smsQuote(owner, "old"), null);
@@ -152,6 +157,9 @@ module.exports = async function subscriber() {
     const data = await thread();
     assert.ok(data.subscriber.preview, data.subscriber.issue);
     const token = data.subscriber.preview.confirmation;
+    usage = quote.limit;
+    assert.equal((await subscriberThread(owner, contact, token)).status, 409);
+    usage = 0;
     tables.contacts[0].dnc = true;
     assert.equal((await subscriberThread(owner, contact, token)).status, 409);
     tables.contacts[0].dnc = false;
@@ -180,6 +188,56 @@ module.exports = async function subscriber() {
       event_kind: "delivery:delivered",
     });
     assert.equal((await thread()).outbound[0].status, "Delivered");
+    tables.isv_inbound_messages.push({
+      owner_id: owner,
+      assignment_id: a.id,
+      phone,
+      contact_id: contact,
+      kind: "reply",
+      created_at: new Date(Date.parse(now) + 5000).toISOString(),
+      message_sid: "SMreply",
+      body: "Can you help?",
+    });
+    const response = (await thread()).subscriber;
+    assert.equal(response.isReply, true);
+    const message = "We can help with your account today.";
+    const preview = await (
+      await subscriberThread(owner, contact, undefined, message)
+    ).json();
+    assert.ok(preview.subscriber.preview.body.includes(message));
+    assert.equal(
+      (
+        await subscriberThread(
+          owner,
+          contact,
+          preview.subscriber.preview.confirmation,
+          "Changed",
+        )
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await subscriberThread(
+          owner,
+          contact,
+          undefined,
+          "Visit https://example.test",
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (await subscriberThread(owner, contact, undefined, "Buy now!")).status,
+      400,
+    );
+    assert.equal(
+      (await subscriberThread(owner, contact, undefined, "x".repeat(159)))
+        .status,
+      400,
+    );
+    assert.match(response.preview.body, /Thanks for your reply/);
+    assert.equal((await subscriberThread(owner, contact, token)).status, 409);
     console.log(
       "PASS subscriber service journey (synthetic, zero provider requests)",
     );

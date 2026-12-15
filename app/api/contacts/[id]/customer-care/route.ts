@@ -117,9 +117,13 @@ export const POST = withApiHandler<Route>(async (request, context) => {
     if (!process.env.APP_BASE_URL?.startsWith("https://") || request.headers.get("origin")!==new URL(process.env.APP_BASE_URL).origin ||
       !request.headers.get("content-type")?.startsWith("application/json")) return apiError("Invalid origin.",{status:403});
     const raw = await request.text();
-    if(raw.length>300)return apiError("Invalid request.",{status:400});
-    const input=z.object({action:z.literal("send"),confirmation:z.string().regex(/^[0-9a-f]{64}$/)}).strict().parse(JSON.parse(raw));
-    return subscriberThread(owner,contactId,input.confirmation);
+    if(raw.length>1200)return apiError("Invalid request.",{status:400});
+    const input=z.discriminatedUnion("action",[
+      z.object({action:z.literal("send"),confirmation:z.string().regex(/^[0-9a-f]{64}$/),reply:z.string().trim().min(1).max(160).optional()}).strict(),
+      z.object({action:z.literal("review"),reply:z.string().trim().min(1).max(160)}).strict(),
+    ]).safeParse(await Promise.resolve().then(()=>JSON.parse(raw)).catch(()=>null));
+    if(!input.success)return apiError("Check your reply and try again.",{status:400});
+    return subscriberThread(owner,contactId,input.data.action==="send"?input.data.confirmation:undefined,input.data.reply);
   }
   if (!customerCareStorageAllowed() || owner !== customerCareSender.ownerId || !isUuid(contactId)) return missing();
   const origin = request.headers.get("origin");

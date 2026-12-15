@@ -136,6 +136,14 @@ module.exports = async ({ db, q, ok, denied, id }) => {
   await receive("afterProvider", "UNSTOP", "start");
   ok(await hold("first-reply"));
   ok(await claim("after-provider-renewal", 10));
+  ok(
+    (await q("select isv_service_usage($1)::int as used", [owner]))[0].used ===
+      110,
+  );
+  ok(
+    (await q("select isv_service_usage('different')::int as used"))[0].used ===
+      0,
+  );
   await receive("last", "STOP", "stop");
   ok(!(await claim("suppressed", 10)));
   await receive("freshSTART", "START", "start");

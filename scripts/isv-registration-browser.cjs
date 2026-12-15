@@ -11,10 +11,19 @@ const esbuild = require("esbuild"),
   await esbuild.build({
     stdin: {
       contents:
-        'import React from "react";import{createRoot}from"react-dom/client";import{ManagedMessagingSetup}from"./components/messaging/managed-setup";import {ServiceOptIn} from "./components/messaging/service-opt-in";createRoot(document.getElementById("root")).render(location.pathname==="/b/sms/fixture"?<ServiceOptIn name="Fixture Homes" number="+14075550187" terms="/terms" privacy="/privacy" keyword="JOIN BBBBBBBBBBBB"/>:<ManagedMessagingSetup/>);',
+        'import React from "react";import{createRoot}from"react-dom/client";import{ManagedMessagingSetup}from"./components/messaging/managed-setup";import {SenderSelector} from "./components/messaging/sender-selector";import {ServiceOptIn} from "./components/messaging/service-opt-in";createRoot(document.getElementById("root")).render(location.pathname==="/sender"?<SenderSelector activeBrand="KikRealty Customer Care"/>:location.pathname==="/b/sms/fixture"?<ServiceOptIn name="Fixture Homes" number="+14075550187" terms="/terms" privacy="/privacy" keyword="JOIN BBBBBBBBBBBB"/>:<ManagedMessagingSetup/>);',
       resolveDir: root,
       loader: "jsx",
     },
+    plugins:[{name:"fixture-sessions",setup(build){
+      build.onResolve({filter:/^@clerk\/nextjs$/},()=>({path:"clerk",namespace:"fixture"}));
+      build.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:`
+        export const useSession=()=>({session:{id:"a"}});
+        export const useSessionList=()=>({isLoaded:true,sessions:[
+          {id:"a",status:"active"},{id:"b",status:"active",user:{primaryEmailAddress:{emailAddress:"team@example.test"}}},
+          {id:"c",status:"revoked"}],setActive:async({session})=>sessionStorage.setItem("selected",session)});
+      `}));
+    }}],
     bundle: true,
     outfile: out,
     jsx: "automatic",
@@ -238,6 +247,14 @@ const esbuild = require("esbuild"),
         fullPage: true,
       });
     }
+    await page.goto(origin+"/sender");
+    const selector=page.getByLabel("Sender workspace");
+    await selector.waitFor();
+    ok(await selector.locator("option").count()===2);
+    ok(await selector.locator('option[value="c"]').count()===0);
+    await selector.selectOption("b");
+    await page.waitForURL(origin+"/dashboard/settings/messaging");
+    ok(await page.evaluate(()=>sessionStorage.getItem("selected")==="b"));
     await page.goto(origin+"/approved");
     await page.getByText(/Registration .*1.50 once/).waitFor();
     const qr = page.locator("canvas");

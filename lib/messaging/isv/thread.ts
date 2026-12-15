@@ -5,7 +5,7 @@ import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { twilioProvider } from "@/lib/providers/twilio";
 import { authorizeLiveOutbound } from "@/lib/providers/send-authorization";
 import { assignmentForOwner, digest } from "./service";
-import { publicProgram, smsQuote } from "./subscriber";
+import { publicProgram, smsQuote, serviceUsage } from "./subscriber";
 import { serviceReply } from "./service-reply";
 import { smsSegments } from "../managed-policy";
 import { readMessagingSetup } from "../setup-store";
@@ -14,6 +14,7 @@ export async function subscriberThread(
   owner: string,
   id: string,
   confirmation?: string,
+  reply?: string,
 ) {
   const a = await assignmentForOwner(owner);
   const contact = await db
@@ -138,16 +139,55 @@ export async function subscriberThread(
     contact.data.opt_out_requested
   );
   const quote = saved && smsQuote(owner, saved.version);
+  const isReply =
+    messages[0]?.kind === "reply" &&
+    !messages[0].preference &&
+    Date.parse(messages[0].created_at) > Date.parse(grant?.captured_at || "") &&
+    !/^(START|UNSTOP|JOIN|HELP)\b/i.test(messages[0].body.trim());
+  if (
+    reply !== undefined &&
+    (!isReply ||
+      !reply.trim() ||
+      reply.length > 160 ||
+      /[\r\n]|https?:|www\.|\b[\w-]+\.[a-z]{2,}\b|(?:\d[ ().+-]*){7}|\b(?:promo|discount|sale|coupon|subscribe|limited offer|special offer|buy now)\b/i.test(
+        reply,
+      ))
+  )
+    return apiError(
+      "Reply directly to the latest service question without promotions, links or phone numbers.",
+      { status: 400 },
+    );
   const body = program
     ? program.name +
-      ": How can we help you today? Reply STOP to opt out or HELP for help."
+      (reply
+        ? ": " + reply.trim() + " Reply STOP to opt out or HELP for help."
+        : isReply
+          ? ": Thanks for your reply. How else can we help? Reply STOP to opt out or HELP for help."
+          : ": How can we help you today? Reply STOP to opt out or HELP for help.")
     : "";
   const segments = smsSegments(body);
+  if (reply && segments !== 1)
+    return apiError(
+      "Shorten the reply to one segment including your business name and opt-out text.",
+      { status: 400 },
+    );
+  const used = quote ? await serviceUsage(owner) : null;
   const charge = quote ? (quote.outbound + quote.carrier) * segments : 0;
   const key =
     "service-" +
     digest(
-      JSON.stringify([a.id, id, phone, grant?.id, messages[0]?.message_sid]),
+      JSON.stringify([
+        a.id,
+        id,
+        phone,
+        grant?.id,
+        messages.find(
+          (m) =>
+            m.kind === "reply" &&
+            !m.preference &&
+            !/^(START|UNSTOP|JOIN|HELP)\b/i.test(m.body.trim()),
+        )?.message_sid,
+      ]),
     );
   const review = digest(JSON.stringify([key, body, quote, a.from_number]));
   const latest = messages.find((m) => m.preference);
@@ -177,11 +217,21 @@ export async function subscriberThread(
                     process.env.ALLOW_LIVE_OUTBOUND !== "true" ||
                     process.env.DELIVERY_EVIDENCE_ENABLED !== "true"
                   ? "Permission recorded. Sending is paused. Check Messaging settings."
-                  : !quote || charge <= 0 || charge > quote.limit
+                  : !quote ||
+                      used === null ||
+                      charge <= 0 ||
+                      used + charge > quote.limit
                     ? "Check your active SMS rates and available spending limit."
                     : segments !== 1
                       ? "The service message exceeds one segment. Check your business display name."
                       : "";
+  if (
+    !issue &&
+    (!grant?.proof_reference ||
+      !grant?.captured_at ||
+      !(Date.parse(grant.captured_at) <= Date.now()))
+  )
+    issue = "Check the service consent receipt before sending.";
   const request =
     !issue && phone && saved && quote && grant
       ? serviceReply(
@@ -230,6 +280,8 @@ export async function subscriberThread(
     canMarkRead: false,
     options: [],
     subscriber: {
+      sender: a.from_number,
+      isReply,
       issue,
       link: !optedOut && program ? "/b/sms/" + a.business_id : null,
       preview:

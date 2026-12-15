@@ -575,6 +575,7 @@ const { fixture } = require("./campaign-audit/harness.cjs");
   }
   await require("./isv/subscriber.cjs")();
   await require("./isv/provision.cjs")();
+  await require("./isv/team.cjs")();
   console.log(
     JSON.stringify({
       result: "PASS",

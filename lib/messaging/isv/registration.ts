@@ -122,6 +122,10 @@ export async function registerService(owner: string, confirmation: string) {
     sender.account_sid !== account ||
     sender.service_sid !== service ||
     sender.phone_number !== a.from_number ||
+    sender.country_code !== "US" ||
+    !Array.isArray(sender.capabilities) ||
+    !sender.capabilities.includes("SMS") ||
+    (resource.inbound_request_url && resource.inbound_method !== "POST") ||
     resource.account_sid !== account ||
     resource.sid !== service ||
     resource.use_inbound_webhook_on_number !== false ||
@@ -132,6 +136,14 @@ export async function registerService(owner: string, confirmation: string) {
   )
     throw Error("Provider allocation mismatch.");
   const { businessName: name, privacyUrl, termsUrl, useCase } = saved.setup;
+  if (
+    useCase.length > 4096 ||
+    useCase.length < 40 ||
+    /[\r\n]|https?:|www\.|(?:\d[ ().+-]*){7}/i.test(name)
+  )
+    throw Error(
+      "Check the service description and sender name before registration.",
+    );
   const form = new URLSearchParams({
     BrandRegistrationSid: brand,
     UsAppToPersonUsecase: "CUSTOMER_CARE",
@@ -178,15 +190,13 @@ export async function registerService(owner: string, confirmation: string) {
     .select("id");
   if (claim.error || claim.data?.length !== 1)
     throw Error("Submission already claimed.");
-  const proof = await db
-    .from("audit_logs")
-    .insert({
-      owner_id: owner,
-      entity_type: "managed_messaging_setup",
-      entity_id: a.id,
-      action: "SMS_REGISTRATION_QUOTE_ACCEPTED",
-      metadata: { confirmation, version: saved.version, quote },
-    });
+  const proof = await db.from("audit_logs").insert({
+    owner_id: owner,
+    entity_type: "managed_messaging_setup",
+    entity_id: a.id,
+    action: "SMS_REGISTRATION_QUOTE_ACCEPTED",
+    metadata: { confirmation, version: saved.version, quote },
+  });
   if (
     proof.error ||
     Date.parse(quote.expires) <= Date.now() ||

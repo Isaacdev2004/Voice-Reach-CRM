@@ -36,7 +36,7 @@ module.exports = async () => {
         businessName: "Fixture Realty",
         privacyUrl: "https://example.test/privacy",
         termsUrl: "https://example.test/terms",
-        useCase: "Customer service for existing customers",
+        useCase: "Customer service updates for existing customers only",
       },
       version,
     }),

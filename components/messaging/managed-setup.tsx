@@ -25,6 +25,8 @@ const LABELS = {
   action_required: "Action Required",
 };
 type Snapshot = {
+  used?:number|null;
+  team?:boolean;
   allowance?:number|null;
   offer?:string|null;
   link?:string | null;
@@ -56,10 +58,10 @@ export function ManagedMessagingSetup() {
           else {
             const kit = await fetch("/api/settings/brand-kit", {cache:"no-store"})
               .then(r => r.ok ? r.json() : null).then(r=>r?.kit).catch(()=>null);
-            if (active && kit) setForm(old=>({...old,
-              agentName:kit.agentName||"", businessName:kit.businessName||"",
-              businessEmail:kit.email||"", businessPhone:kit.phone||"",
-              address:kit.address||"", website:kit.website||""}));
+            if (active && (kit||data.team)) setForm(old=>({...old,
+              agentName:kit?.agentName||"", businessName:kit?.businessName||(data.team?"MyARI":""),
+              businessEmail:kit?.email||(data.team?"hello@myari.io":""), businessPhone:kit?.phone||"",
+              address:kit?.address||"", website:kit?.website||(data.team?"https://www.myari.io":"")}));
           }
         }
       })
@@ -228,6 +230,7 @@ export function ManagedMessagingSetup() {
         {snapshot?.allowance!=null && <p>Complimentary premium · {usd(snapshot.allowance)} monthly workspace allowance shared across paid services. <a className="underline" href="/dashboard/settings/internal-access">Check usage</a></p>}
         <p>{quote ? <>Registration {usd(quote.registration)} once · Monthly {usd(quote.monthly)} · Per segment {usd(quote.outbound)} sent / {usd(quote.inbound)} received · Carrier fee up to {usd(quote.carrier)} per segment · Monthly service check-in limit {usd(quote.limit)}. Quote expires {new Date(quote.expires).toLocaleDateString()}.</> :
           "Setup and practice cost $0. Registration, monthly sender, incoming and outgoing segment rates and carrier fees are awaiting a quote. No purchase is made here."}</p>
+        {quote && snapshot?.used!=null && <p>Service texts this month · {usd(snapshot.used)} reserved · {usd(Math.max(0,quote.limit-snapshot.used))} remaining. Includes submissions awaiting a delivery result.</p>}
         {quote && snapshot?.offer && <div className="space-y-2">
           <p>Register the saved Customer Care program for {snapshot.saved?.setup.businessName} at the rates above. This authorizes registration and recurring fees only. Sending stays off.</p>
           <button type="button" disabled={busy} className="rounded-full border px-4 py-2" onClick={()=>void register()}>Accept rates and register sender</button>
@@ -369,6 +372,11 @@ export function ManagedMessagingSetup() {
               ))}
             </div>
           </fieldset>
+          {!form.useCase && !form.consentDescription && <button type="button" className="rounded-full border px-4 py-2 text-sm"
+            onClick={()=>setForm({...form,useCase:"Customer service replies and check-ins for existing customers who request text updates. No promotions.",
+            consentDescription:"Customers review our branded disclosure, choose SMS, and confirm by texting the displayed code from their own phone."})}>
+            Use the Customer Care form and service messages
+          </button>}
           <label className="grid gap-2 text-sm">
             What will you send?
             <textarea

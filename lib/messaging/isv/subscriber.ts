@@ -103,3 +103,10 @@ export async function publicProgram(id: string, review = false) {
     keyword: "JOIN " + saved.version.slice(0, 12).toUpperCase(),
   };
 }
+
+export async function serviceUsage(owner: string) {
+  const r = await db.rpc("isv_service_usage", { p_owner: owner });
+  return !r.error && Number.isSafeInteger(r.data) && r.data >= 0
+    ? Number(r.data)
+    : null;
+}
