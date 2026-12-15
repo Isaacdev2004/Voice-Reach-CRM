@@ -371,7 +371,18 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
     await page
       .getByLabel("Sale / transaction value (USD)", { exact: true })
       .fill("$350,000.00");
-    await page.getByLabel("Commission rate (%)", { exact: true }).fill("2.75%");
+    const method = page.getByLabel("Commission method", { exact: true });
+    const rateInput = page.getByLabel("Commission rate (%)", { exact: true });
+    await rateInput.fill("invalid");
+    await method.selectOption("flat");
+    const flatInput = page.getByLabel("Flat commission (USD)", { exact: true });
+    await flatInput.fill("$8,765.43");
+    await page.getByLabel("Brokerage share (%)", { exact: true }).fill("0%");
+    ok((await page.getByRole("dialog").innerText()).includes("$8,765.43"));
+    await flatInput.fill("invalid");
+    await method.selectOption("percent");
+    ok((await rateInput.inputValue()) === "invalid");
+    await rateInput.fill("2.75%");
     await page.getByLabel("Brokerage share (%)", { exact: true }).fill("25%");
     await page
       .getByText("Referral fees & other expenses", { exact: true })
@@ -409,6 +420,11 @@ const { fixture } = require("./campaign-audit/harness.cjs"),
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     ok(f.tables.business_growth_records.length === 8);
     ok(saves === 2);
+    const savedBuyer = f.tables.business_growth_records.find(
+      x => x.payload.reference === "Synthetic new buyer",
+    );
+    ok(savedBuyer.payload.flatCommissionCents === null);
+    ok(savedBuyer.payload.commissionRateBps === 275);
     await page.reload();
     await page.getByText("Synthetic new buyer", { exact: true }).waitFor();
     ok(true);

@@ -1128,8 +1128,10 @@ function financialPayload(f: Record<string, string>) {
       ? decimal(f.salePrice, "transaction value")
       : null,
     commissionMethod: f.commissionMethod as "percent" | "flat",
-    commissionRateBps: f.rate ? decimal(f.rate, "commission rate", "percent") : null,
-    flatCommissionCents: f.flat ? decimal(f.flat, "flat commission") : null,
+    commissionRateBps: f.commissionMethod === "percent" && f.rate
+      ? decimal(f.rate, "commission rate", "percent") : null,
+    flatCommissionCents: f.commissionMethod === "flat" && f.flat
+      ? decimal(f.flat, "flat commission") : null,
     brokerageShareBps: decimal(f.brokerage, "brokerage share", "percent"),
     referralFeeCents: decimal(f.referral, "referral fee"),
     transactionFeeCents: decimal(f.transactionFee, "transaction fee"),
