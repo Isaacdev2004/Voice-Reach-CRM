@@ -90,9 +90,13 @@ export const GET = withApiHandler<Route>(async (_request, context) => {
   });
 });
 
+// Only the 833 route recognizes the internal exercise. Keep ordinary service schemas unchanged.
+const CareContext = ServiceContext.extend({
+  purpose: z.union([ServiceContext.shape.purpose, z.literal("internal_home_search_qa")]),
+});
 const post = z.discriminatedUnion("action", [
-  ServiceContext.extend({ action: z.literal("review") }),
-  ServiceContext.extend({ action: z.literal("send"), confirmation: z.string().max(80) }),
+  CareContext.extend({ action: z.literal("review") }),
+  CareContext.extend({ action: z.literal("send"), confirmation: z.string().max(80) }),
   z.object({ action: z.literal("read"), messages: z.array(z.string().regex(/^SM[0-9a-f]{32}$/i)).min(1).max(50) }).strict(),
 ]);
 
