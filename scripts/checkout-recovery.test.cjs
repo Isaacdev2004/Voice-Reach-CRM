@@ -71,5 +71,42 @@ const defaults = require("./campaign-audit/harness.cjs").fixture()
         await page.close();
       }
     }
+    // Status must come from verified settings, never the return URL or stale local data.
+    for (const [status, verified, expected] of [
+      ["active", false, "couldn't confirm"],
+      ["none", true, "couldn't confirm"],
+      ["trialing", true, "Your trial is active."],
+      ["active", true, "Your subscription is active."],
+      ["offline", false, "couldn't confirm"],
+      ["failed-claim", false, "couldn't link"],
+    ]) {
+      const page = await browser.newPage();
+      const calls = [];
+      if (status === "failed-claim") await page.addInitScript(() => {
+        sessionStorage.setItem("ari_checkout_session_id", "cs_test_fixture");
+        localStorage.setItem("ari_pending_plan", "growth");
+      });
+      await page.route("**/*", r => {
+        const u = new URL(r.request().url());
+        if (u.origin !== origin) return r.abort();
+        if (u.pathname === "/app.js") return r.fulfill({ contentType: "text/javascript", body: bundle });
+        if (u.pathname === "/api/settings") return r.fulfill({
+          status: status === "offline" ? 503 : 200,
+          json: { settings: defaults, billingVerification: { verified, status } },
+        });
+        if (u.pathname.startsWith("/api/")) {
+          calls.push(u.pathname);
+          return r.fulfill({ status: 503, json: {} });
+        }
+        return r.fulfill({ contentType: "text/html", body: '<div id="root"></div><script src="/app.js"></script>' });
+      });
+      await page.goto(origin + "/dashboard?checkout=success");
+      const toast = await page.getByRole("status").innerText({ timeout: 6000 });
+      assert.ok(toast.includes(expected), toast);
+      assert.ok(!toast.includes("Payment received"));
+      assert.deepEqual(calls, status === "failed-claim" ? ["/api/billing/claim"] : []);
+      console.log("PASS return", status, verified);
+      await page.close();
+    }
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

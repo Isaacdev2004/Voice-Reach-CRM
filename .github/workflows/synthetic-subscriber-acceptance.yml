@@ -22,15 +22,8 @@ jobs:
           ln -s "$RUNNER_TEMP/qa/node_modules/playwright" node_modules/playwright
           ln -s "$RUNNER_TEMP/qa/node_modules/axe-core" node_modules/axe-core
           sudo ln -sf "$(which google-chrome)" /usr/bin/chromium
-      - name: Reproduce conflicting requests on released code
-        run: |
-          git restore --source=325f7d6680da3188e78ea0067761d142e9e34cb7 -- components/auth/clerk-sign-up.tsx components/billing/upgrade-plan-provider.tsx lib/billing/pending-plan.ts
-          if node scripts/checkout-recovery.test.cjs > "$RUNNER_TEMP/before.log" 2>&1; then exit 1; fi
-          cat "$RUNNER_TEMP/before.log"
-          grep -q '/api/billing/start-trial' "$RUNNER_TEMP/before.log"
-          grep -q '/api/billing/claim' "$RUNNER_TEMP/before.log"
-      - name: Validate checkout recovery and trial fallback
+      - name: Integrated checkout, claim and trial status checks
+        run: node scripts/checkout-recovery.test.cjs
+      - name: Verify onboarding with the combined plan and checkout changes
         if: always()
-        run: |
-          git restore --source=HEAD -- components/auth/clerk-sign-up.tsx components/billing/upgrade-plan-provider.tsx lib/billing/pending-plan.ts
-          node scripts/checkout-recovery.test.cjs
+        run: node scripts/synthetic-journey.cjs
