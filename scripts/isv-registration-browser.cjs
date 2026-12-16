@@ -11,7 +11,7 @@ const esbuild = require("esbuild"),
   await esbuild.build({
     stdin: {
       contents:
-        'import React from "react";import{createRoot}from"react-dom/client";import{ManagedMessagingSetup}from"./components/messaging/managed-setup";import {SenderSelector} from "./components/messaging/sender-selector";import {ServiceOptIn} from "./components/messaging/service-opt-in";createRoot(document.getElementById("root")).render(location.pathname==="/sender"?<SenderSelector activeBrand="KikRealty Customer Care"/>:location.pathname==="/b/sms/fixture"?<ServiceOptIn name="Fixture Homes" number="+14075550187" terms="/terms" privacy="/privacy" keyword="JOIN BBBBBBBBBBBB"/>:<ManagedMessagingSetup/>);',
+        'import React from "react";import{createRoot}from"react-dom/client";import{ManagedMessagingSetup}from"./components/messaging/managed-setup";import {SenderSelector} from "./components/messaging/sender-selector";import {ServiceOptIn} from "./components/messaging/service-opt-in";createRoot(document.getElementById("root")).render(location.pathname==="/sender"?<SenderSelector activeBrand={location.search.startsWith("?generic")?"Current workspace":"KikRealty Customer Care"}/>:location.pathname==="/b/sms/fixture"?<ServiceOptIn name="Fixture Homes" number="+14075550187" terms="/terms" privacy="/privacy" keyword="JOIN BBBBBBBBBBBB"/>:<ManagedMessagingSetup/>);',
       resolveDir: root,
       loader: "jsx",
     },
@@ -20,9 +20,9 @@ const esbuild = require("esbuild"),
       build.onLoad({filter:/.*/,namespace:"fixture"},()=>({resolveDir:root,contents:`
         import { createElement } from "react";
         export const UserButton=()=>createElement("button", {type:"button"}, "Open profile");
-        export const useSession=()=>({session:{id:"a"}});
+        export const useSession=()=>({session:{id:location.search==="?generic-team"?"b":"a"}});
         export const useSessionList=()=>({isLoaded:true,sessions:[
-          {id:"a",status:"active"},...(location.search==="?single" ? [] :
+          {id:"a",status:"active",user:{primaryEmailAddress:{emailAddress:"agent@example.com"}}},...(location.search==="?single" ? [] :
             [{id:"b",status:"active",user:{primaryEmailAddress:{emailAddress:"hello@myari.io"}}}]),
           {id:"c",status:"revoked"}],setActive:async({session})=>sessionStorage.setItem("selected",session)});
       `}));
@@ -266,9 +266,18 @@ const esbuild = require("esbuild"),
     ok(await page.getByText("Add account", { exact: true }).isVisible());
     ok(await page.getByText(/Account menu → Log out/).isVisible());
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    for (const [query, expected] of [
+      ["generic-personal", "agent@example.com"],
+      ["generic-team", "MyARI business communications"],
+    ]) {
+      await page.goto(origin + "/sender?" + query);
+      const active = page.getByLabel("Sender workspace").locator("option:checked");
+      ok(await active.innerText() === expected);
+    }
     await page.goto(origin+"/sender");
     const selector=page.getByLabel("Sender workspace");
     await selector.waitFor();
+    ok(await selector.locator("option:checked").innerText() === "KikRealty Customer Care");
     ok(await selector.locator("option").count()===2);
     ok(await selector.locator('option[value="c"]').count()===0);
     ok(await selector.locator('option[value="b"]').innerText() === "MyARI business communications");

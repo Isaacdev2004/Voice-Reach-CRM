@@ -32,13 +32,13 @@ export function SenderSelector({ activeBrand }: { activeBrand: string }) {
         >
           {choices.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.id === session?.id
+              {s.id === session?.id && activeBrand !== "Current workspace"
                 ? activeBrand
                 : s.user?.primaryEmailAddress?.emailAddress?.toLowerCase() ===
                     "hello@myari.io"
                   ? "MyARI business communications"
                   : s.user?.primaryEmailAddress?.emailAddress ||
-                    "Signed-in workspace"}
+                    (s.id === session?.id ? activeBrand : "Signed-in workspace")}
             </option>
           ))}
         </select>
