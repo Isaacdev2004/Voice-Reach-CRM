@@ -1,5 +1,6 @@
 "use client";
 
+import { saveUtmAttribution } from "@/lib/marketing/utm";
 import { trackMarketingEvent } from "@/lib/marketing/track";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -18,6 +19,7 @@ export function PageViewTracker() {
       return;
     if (lastPath.current === pathname) return;
     lastPath.current = pathname;
+    saveUtmAttribution();
     trackMarketingEvent("page_view", { path: pathname });
   }, [pathname]);
 

@@ -31,15 +31,14 @@ function metaEvent(name: string, props?: EventProps) {
   if (typeof window === "undefined" || !window.fbq) return;
   const map: Record<string, string> = {
     page_view: "PageView",
-    cta_click: "Lead",
-    start_trial_click: "Lead",
+    brokerage_demo_request: "Lead",
+    contact_form_submit: "Contact",
     trial_started: "StartTrial",
-    signup_started: "CompleteRegistration",
     checkout_started: "InitiateCheckout",
     demo_video_play: "ViewContent",
   };
-  const event = map[name] ?? "Lead";
-  window.fbq("track", event, props ?? {});
+  const event = map[name];
+  window.fbq(event ? "track" : "trackCustom", event ?? name, props ?? {});
 }
 
 function gaEvent(name: string, props?: EventProps) {

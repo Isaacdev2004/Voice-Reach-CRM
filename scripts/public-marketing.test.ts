@@ -100,3 +100,25 @@ assert.equal(
   "/features/campaign-builder",
 );
 assert.ok(existsSync("public/brand/product-captures/builder.webp"));
+
+import { referralProvider } from "../lib/marketing/referral";
+import { articleSchema, productPageSchema, softwareApplicationSchema } from "../lib/seo/schema";
+import { planById } from "../lib/billing/plans";
+import sitemap from "../app/sitemap";
+const urls = sitemap();
+assert.equal(new Set(urls.map(item => item.url)).size, urls.length);
+for (const article of Object.values(RESOURCE_ARTICLES)) {
+  assert.ok(urls.some(item => item.url === "https://www.myari.io" + article.path && item.lastModified === (article.updatedAt ?? article.publishedAt)));
+  for (const {href} of article.productLinks) assert.ok(known.has(href), href);
+  assert.equal(articleSchema(article).author["@type"], "Organization");
+}
+assert.equal(softwareApplicationSchema().offers.price, planById("starter")?.price);
+assert.equal(referralProvider("https://www.google.com/search?q=private"), "google.com");
+assert.equal(referralProvider("https://chatgpt.com/c/example"), "chatgpt.com");
+assert.equal(referralProvider("https://google.com.example.com"), undefined);
+assert.equal(referralProvider("https://www.myari.io/"), undefined);
+for (const page of Object.values(FEATURE_PAGES)) {
+  const schema = productPageSchema({ name: page.title, description: page.description, url: page.path });
+  assert.equal(schema.url, "https://www.myari.io" + page.path);
+  assert.equal(schema.about["@id"], softwareApplicationSchema()["@id"]);
+}
