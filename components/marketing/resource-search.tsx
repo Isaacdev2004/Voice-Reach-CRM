@@ -2,20 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { guideSearchTerms, matchesGuide } from "@/lib/seo/resource-search";
 
 type Entry = { path: string; title: string; keywords: string };
 
-function normalize(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
-
 export function ResourceSearch({ entries }: { entries: Entry[] }) {
   const [query, setQuery] = useState("");
-  const words = normalize(query.trim()).split(/\s+/).filter(Boolean);
-  const matches = words.length ? entries.filter(({title,keywords}) => {
-    const index = normalize(title + " " + keywords);
-    return words.every(word => index.includes(word));
-  }) : [];
+  const words = guideSearchTerms(query);
+  const matches = words.length
+    ? entries.filter(({ title, keywords }) => matchesGuide(words, title, keywords))
+    : [];
   return <div role="search" className="mx-auto mt-6 max-w-[36rem] text-left">
     <label className="block text-sm font-semibold text-ink" htmlFor="guide-search">Search guides and product features</label>
     <input id="guide-search" type="search" placeholder="Try showing, AI assistant or español" value={query}
