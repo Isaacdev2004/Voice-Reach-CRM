@@ -3,6 +3,10 @@
 import { readUtmAttribution } from "./utm";
 
 export type MarketingEvent =
+  | "calculator_used"
+  | "checklist_used"
+  | "practice_started"
+  | "practice_completed"
   | "page_view"
   | "cta_click"
   | "start_trial_click"
@@ -49,6 +53,7 @@ function gaEvent(name: string, props?: EventProps) {
 /** Unified marketing event - Meta Pixel + GA4 when configured */
 export function trackMarketingEvent(name: MarketingEvent, props: EventProps = {}) {
   if (typeof window === "undefined") return;
+  if (new URLSearchParams(window.location.search).get("qa") === "1" || window.location.hostname.endsWith(".vercel.app")) return;
   const utm = readUtmAttribution();
   const payload = { ...utm, ...props, event: name };
 

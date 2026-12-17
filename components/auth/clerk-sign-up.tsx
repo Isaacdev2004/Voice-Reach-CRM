@@ -22,6 +22,7 @@ export function ClerkSignUp() {
   const sessionId = searchParams.get("session_id");
   const planParam = searchParams.get("plan");
   const billingParam = searchParams.get("billing");
+  const signupStarted = useRef(false);
   const attributionSent = useRef(false);
   const trialActivated = useRef(false);
 
@@ -82,7 +83,6 @@ export function ClerkSignUp() {
   useEffect(() => {
     if (!isSignedIn || attributionSent.current) return;
     attributionSent.current = true;
-    trackMarketingEvent("signup_started", { flow: "clerk" });
     const utm = readUtmAttribution();
     void fetch("/api/marketing/attribution", {
       method: "POST",
@@ -116,7 +116,14 @@ export function ClerkSignUp() {
   }
 
   return (
-    <div className="auth-credential-card">
+    <div
+      className="auth-credential-card"
+      onInputCapture={() => {
+        if (signupStarted.current) return;
+        signupStarted.current = true;
+        trackMarketingEvent("signup_started", { flow: "clerk" });
+      }}
+    >
       <div className="mb-6">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-taupe">
           {FOUNDING_100.name} · {FOUNDING_100.trialDays}-day free trial

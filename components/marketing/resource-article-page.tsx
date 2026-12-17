@@ -1,3 +1,4 @@
+import { PracticePanel } from "./practice-panel";
 import { WalkthroughButton, WalkthroughProvider } from "./public-walkthrough";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/marketing/breadcrumbs";
@@ -14,6 +15,7 @@ type ResourceArticlePageProps = {
 
 export function ResourceArticlePage({ article }: ResourceArticlePageProps) {
   const spanish = article.lang === "es";
+  const plan = ["solo-real-estate-crm", "new-agent-crm", "real-estate-crm-cost-calculator"].includes(article.slug) ? "starter" : article.slug === "small-team-real-estate-crm" ? "pro" : "growth";
   const schema = [
     ...(article.faq?.length ? [faqPageSchema(article.faq)] : []),
     articleSchema({
@@ -82,6 +84,7 @@ export function ResourceArticlePage({ article }: ResourceArticlePageProps) {
         </header>
 
         <div className="landing-shell mx-auto max-w-[44rem] public-reading-column space-y-10">
+          <PracticePanel slug={article.slug} key={article.slug} />
           {article.sections.map((section) => (
             <section key={section.h2 ?? section.h3 ?? section.paragraphs?.[0]?.slice(0, 40)}>
               {section.h2 ? (
@@ -154,9 +157,9 @@ export function ResourceArticlePage({ article }: ResourceArticlePageProps) {
         <div className="landing-shell mx-auto mt-10 max-w-[44rem] public-reading-column text-center">
           <div className="mb-5 flex flex-wrap items-center justify-center gap-4" lang="en">
             <WalkthroughProvider><WalkthroughButton /></WalkthroughProvider>
-            <Link href="/contact" className="font-medium text-rose-gold-deep underline">{spanish ? "Solicitar una demostración" : "Request a brokerage demo"}</Link>
+            <Link href="/contact" className="font-medium text-rose-gold-deep underline">{spanish ? "Solicitar una demostración" : "Ask about MyARI"}</Link>
           </div>
-          <StartFreeButton location={`article-${article.slug}`} label={trialCtaLabel()} showArrow />
+          <StartFreeButton location={`article-${article.slug}`} planId={plan} label={trialCtaLabel("Start " + plan[0].toUpperCase() + plan.slice(1))} showArrow />
         </div>
       </article>
     </MarketingShell>
