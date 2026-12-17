@@ -9,7 +9,8 @@ export function organizationSchema() {
     "@context": "https://schema.org",
     "@type": "Organization",
     name: `${BRAND_NAME} CRM`,
-    founder: { "@type": "Person", name: "Kikzeny Cartagena" },
+    "@id": SITE_URL + "/#organization",
+    founder: { "@type": "Person", "@id": absoluteUrl("/resources#founder"), name: "Kikzeny Cartagena", jobTitle: "Real estate agent and MyARI founder" },
     alternateName: ["MyARI Real Estate CRM", "MyARI Lead Follow-Up"],
     url: SITE_URL,
     logo: absoluteUrl("/brand/ari-logo.png"),
@@ -71,6 +72,7 @@ export function softwareApplicationSchema() {
       url: absoluteUrl("/pricing"),
     },
     provider: {
+      "@id": SITE_URL + "/#organization",
       "@type": "Organization",
       name: `${BRAND_NAME} CRM`,
       url: SITE_URL,

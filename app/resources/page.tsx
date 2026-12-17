@@ -45,6 +45,13 @@ export default function ResourcesHubPage() {
             Practice a showing follow-up, compare CRM plans or build a campaign draft.
           </p>
           <ResourceSearch entries={entries} />
+          <nav aria-label="Free tools" className="mt-4 flex flex-wrap justify-center gap-3 text-sm font-medium underline">
+            <Link href="/resources/real-estate-closing-goals">Commission calculator</Link>
+            <Link href="/resources/real-estate-lead-conversion-calculator">Lead calculator</Link>
+            <Link href="/resources/open-house-follow-up">Open house checklist</Link>
+            <Link href="/resources/real-estate-campaign-calendar">Campaign calendar</Link>
+            <Link href="/resources/real-estate-crm-cost-calculator">CRM cost calculator</Link>
+          </nav>
           <p className="mt-5 flex flex-wrap justify-center gap-4 text-sm font-semibold text-rose-gold-deep underline">
             <Link href="/resources/real-estate-crm-demo">CRM demo</Link>
             <Link href="/resources/myari-vs-follow-up-boss">Follow Up Boss comparison</Link>
@@ -52,7 +59,7 @@ export default function ResourcesHubPage() {
             <Link href="/resources/seguimiento-inmobiliario-bilingue" lang="es">Guía en español</Link>
           </p>
           <p className="mt-5 text-sm text-slate-text">
-            MyARI was founded by Kikzeny Cartagena, a bilingual real estate agent in Central Florida.
+            MyARI was founded by <span id="founder">Kikzeny Cartagena</span>, a bilingual real estate agent in Central Florida.
           </p>
         </div>
       </section>

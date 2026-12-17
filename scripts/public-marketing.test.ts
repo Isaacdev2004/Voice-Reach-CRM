@@ -131,3 +131,17 @@ for (const page of Object.values(FEATURE_PAGES)) {
   assert.equal(schema.url, "https://www.myari.io" + page.path);
   assert.equal(schema.about["@id"], softwareApplicationSchema()["@id"]);
 }
+
+import { leadsRequired, scheduleDate, offers } from "../lib/seo/agent-tools";
+import { closingsRequired } from "../lib/growth/model";
+assert.equal(leadsRequired(10, 200), 500);
+assert.equal(leadsRequired(1, 300), 34);
+assert.equal(leadsRequired(10, 0), null);
+assert.equal(leadsRequired(1, 10001), null);
+assert.equal(scheduleDate("2028-02-28", 1), "Feb 29, 2028");
+assert.equal(scheduleDate("2027-02-29", 1), "");
+assert.equal(scheduleDate("2026-12-31", 1), "Jan 1, 2027");
+assert.equal(offers[0].monthly, planById("starter")?.price);
+assert.equal(closingsRequired(10000000, 0, {
+  salePriceCents: 35000000, rateBps: 275, brokerageShareBps: 2500, feesCents: 80000
+}).closings, 16);

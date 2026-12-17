@@ -5,7 +5,9 @@ const link = (href: string, anchor: string) => ({href, anchor});
 const demo = link("/resources/real-estate-crm-demo", "Try the buyer follow-up demo");
 const campaign = link("/resources/real-estate-campaign-studio", "Build a two-email campaign");
 const pricing = link("/pricing", "Check current MyARI plans and limits");
+import { acquisitionGuides } from "./acquisition-guides";
 const guides = {
+  ...acquisitionGuides,
   "real-estate-crm-demo": {
     category: "Product demo",
     title: "What does a real estate CRM do after a showing?",
@@ -93,7 +95,7 @@ const guides = {
   },
   "real-estate-closing-goals":{
     category:"Goals & productivity",
-    title:"How many closings do I need to reach my income goal?",
+    title:"Real estate commission and income goal calculator",
     description:"Subtract earnings to date from your goal, divide the remaining gap by estimated net income per closing and round up. Compare two scenarios in MyARI Goals.",
     sections:[
       {h2:"Calculate the income from one closing",paragraphs:[
@@ -107,7 +109,7 @@ const guides = {
       {h2:"Turn the goal into a weekly review",paragraphs:["Open your pipeline and count the closings already recorded. For each active opportunity, check for a next task and a realistic date. Keep projected income separate from earned income."]}
     ],
     faq:[{q:"What if I already earned $25,000?",a:"The remaining gap is $75,000. At $6,418.75 per closing, round 11.68 up to 12. Once earnings meet the goal, the remaining count is zero."}],
-    productLinks:[link("/features/pipeline-management","Review pipeline stages"),demo]
+    productLinks:[link("/resources/real-estate-lead-conversion-calculator","Estimate the leads needed"),link("/features/pipeline-management","Review pipeline stages"),demo]
   },
   "myari-vs-follow-up-boss":{
     category:"CRM comparison",
@@ -124,9 +126,9 @@ const guides = {
       ]},
       {h2:"Compare the same team size",paragraphs:["Two Grow seats without calling total $138 per month. Confirm seat allowances, imports, channel costs and required add-ons with both vendors before comparing that number to a MyARI plan. A plan price alone does not establish equivalent access."]}
     ],
-    faq:[{q:"Are these annual prices?",a:"No. These are published monthly figures checked December 15, 2026. Annual discounts, promotional eligibility, usage charges and taxes can change the total."}],
+    faq:[{q:"Are these annual prices?",a:"No. These are published monthly figures checked December 17, 2026. Annual discounts, promotional eligibility, usage charges and taxes can change the total."}],
     citations:[{label:"Follow Up Boss plans, features and calling options",href:"https://www.followupboss.com/pricing"}],
-    productLinks:[pricing,demo,campaign,link("/resources/myari-vs-gohighlevel","Compare MyARI with HighLevel")]
+    productLinks:[link("/resources/real-estate-crm-cost-calculator","Compare CRM costs"),pricing,demo,campaign,link("/resources/myari-vs-gohighlevel","Compare MyARI with HighLevel")]
   },
   "myari-vs-gohighlevel":{
     category:"CRM comparison",
@@ -147,9 +149,9 @@ const guides = {
         "Ask for a monthly estimate at your actual email volume, including any sender, registration, usage or AI fees. Keep delivery off during comparison."
       ]}
     ],
-    faq:[{q:"Does the $2 difference cover the same services?",a:"No. The December 15, 2026 monthly list prices for MyARI Growth and HighLevel Starter cover different packages. Verify current eligibility, channel setup and usage costs before choosing."}],
+    faq:[{q:"Does the $2 difference cover the same services?",a:"No. The December 17, 2026 monthly list prices for MyARI Growth and HighLevel Starter cover different packages. Verify current eligibility, channel setup and usage costs before choosing."}],
     citations:[{label:"HighLevel pricing, included tools and sub-accounts",href:"https://www.gohighlevel.com/pricing"}],
-    productLinks:[pricing,campaign,link("/resources/myari-vs-follow-up-boss","Compare MyARI with Follow Up Boss")]
+    productLinks:[link("/resources/real-estate-crm-cost-calculator","Compare CRM costs"),pricing,campaign,link("/resources/myari-vs-follow-up-boss","Compare MyARI with Follow Up Boss")]
   }
 } satisfies Record<string, Guide>;
 
@@ -158,9 +160,9 @@ export type GuideSlug = keyof typeof guides;
 function article<K extends GuideSlug>(slug: K): ResourceArticle {
   const guide: Guide = guides[slug];
   return {
-    slug, path: `/resources/${slug}`, publishedAt:"2026-12-15", readTimeMinutes:1,
+    slug, path: `/resources/${slug}`, publishedAt:slug in acquisitionGuides ? "2026-12-17" : "2026-12-15", updatedAt:"2026-12-17", readTimeMinutes:1,
     editorialNote:guide.lang === "es" ? "Ejemplo práctico con datos ficticios." :
-      guide.citations ? "Published by MyARI. Monthly US prices checked December 15, 2026 against the linked vendor pages. Confirm current terms before purchase." :
+      guide.citations ? "Published by MyARI. Monthly US prices checked December 17, 2026 against the linked vendor pages. Confirm current terms before purchase." :
       "Practice workflow with fictional data. Available tools depend on your plan and workspace.",
     citations:[], ...guide,
   };
