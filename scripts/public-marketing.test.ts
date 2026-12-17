@@ -14,6 +14,15 @@ import { SITE_OFFER, primaryTrialCta } from "../lib/marketing/site-offer";
 import { RESOURCE_ARTICLES } from "../lib/seo/resource-articles";
 import { SEO_LANDING_PAGES } from "../lib/seo/landing-pages";
 import { HERO_IMAGES } from "../lib/marketing/hero-images";
+import { guideSearchTerms, matchesGuide } from "../lib/seo/resource-search";
+
+const spanish = RESOURCE_ARTICLES["seguimiento-inmobiliario-bilingue"];
+assert(matchesGuide(guideSearchTerms("¿Como organizar el seguimiento inmobiliario en un CRM?"), spanish.title, ""));
+assert(matchesGuide(guideSearchTerms("buyer follow-up"), "CRM demo", "buyer follow up"));
+assert(matchesGuide(guideSearchTerms("espanol"), "Español", ""));
+assert(!matchesGuide(guideSearchTerms("???"), spanish.title, ""));
+assert(!matchesGuide(guideSearchTerms("buyer unrelated"), "Buyer", ""));
+
 const known = new Set<string>([...INDEXABLE_PATHS, "/sign-in", "/sign-up"]);
 const links: { href: string; label: string }[] = [
   ...PUBLIC_NAV_GROUPS.flatMap<{ href: string; label: string }>((g) => g.links),
