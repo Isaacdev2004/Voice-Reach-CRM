@@ -161,6 +161,19 @@ const { spawn } = require("node:child_process");
       path: "docs/owner-sms-compliance/screenshots/owner-consent-mobile.png",
       fullPage: true,
     });
+    const beforeEdit = requests.length;
+    await phone.fill("4075550101");
+    await boxes.nth(0).check();
+    await boxes.nth(1).check();
+    await phone.fill("(407) 555-0101");
+    ok((await boxes.nth(0).isChecked()) && (await boxes.nth(1).isChecked()));
+    await phone.fill("4075550102");
+    ok(!(await boxes.nth(0).isChecked()) && !(await boxes.nth(1).isChecked()));
+    await boxes.nth(1).check();
+    ok(!(await boxes.nth(0).isChecked()) && (await boxes.nth(1).isChecked()));
+    await phone.clear();
+    ok(!(await boxes.nth(1).isChecked()));
+    ok(requests.length === beforeEdit);
     ok(marketingRequests === 0);
     ok(requests.every((x) => !Object.hasOwn(x, "ownerId")));
     console.log(
