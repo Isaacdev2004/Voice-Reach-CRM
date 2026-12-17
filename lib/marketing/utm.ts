@@ -1,4 +1,5 @@
 import { referralProvider } from "./referral";
+import { isMarketingQaSession } from "./qa";
 export type UtmParams = {
   utm_source?: string;
   utm_medium?: string;
@@ -39,7 +40,7 @@ export function hasUtm(params: UtmParams) {
 }
 
 export function saveUtmAttribution(extra?: Partial<UtmParams>) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isMarketingQaSession()) return;
   const fromUrl = parseUtmFromSearch(window.location.search);
   const navigation = performance.getEntriesByType("navigation")[0];
   const provider = (!navigation || new URL(navigation.name).pathname === window.location.pathname)
