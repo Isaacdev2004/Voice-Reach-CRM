@@ -1,6 +1,7 @@
 "use client";
 
 import { readUtmAttribution } from "./utm";
+import { isMarketingQaSession } from "./qa";
 
 export type MarketingEvent =
   | "calculator_used"
@@ -53,7 +54,7 @@ function gaEvent(name: string, props?: EventProps) {
 /** Unified marketing event - Meta Pixel + GA4 when configured */
 export function trackMarketingEvent(name: MarketingEvent, props: EventProps = {}) {
   if (typeof window === "undefined") return;
-  if (new URLSearchParams(window.location.search).get("qa") === "1" || window.location.hostname.endsWith(".vercel.app")) return;
+  if (isMarketingQaSession()) return;
   const utm = readUtmAttribution();
   const payload = { ...utm, ...props, event: name };
 
