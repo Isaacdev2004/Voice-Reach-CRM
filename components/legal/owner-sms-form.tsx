@@ -100,8 +100,19 @@ export function OwnerSmsForm() {
             maxLength={32}
             value={phone}
             onChange={(e) => {
-              setPhone(e.target.value);
+              const nextPhone = e.target.value;
+              setPhone(nextPhone);
               changed();
+              if (
+                (service || marketing) &&
+                phone.replace(/\D/g, "") !== nextPhone.replace(/\D/g, "")
+              ) {
+                setService(false);
+                setMarketing(false);
+                setMessage(
+                  "Mobile number changed. Select any SMS preferences again for this number.",
+                );
+              }
             }}
             className="mt-2 block w-full rounded-lg border border-outline-variant/40 bg-ivory p-3"
           />

@@ -8,6 +8,7 @@ import { activatePendingTrialIfNeeded } from "@/lib/billing/activate-trial-clien
 import {
   clearPendingPlan,
   readPendingPlan,
+  pendingCheckoutSession,
   rememberPendingPlan,
 } from "@/lib/billing/pending-plan";
 import { handleTrialClaimSuccess } from "@/lib/marketing/trial-tracking";
@@ -73,14 +74,32 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
       setInternalAccess(data.effectiveInternalAccess?.enabled===true);
       setSettings(data.settings);
       saveSettingsLocal(data.settings);
-      return data.settings;
+      return data.billingVerification?.verified ? data.billingVerification.status : null;
     } catch {
       setInternalAccess(false);
       const local = DEFAULT_SETTINGS;
       setSettings(local);
-      return local;
+      return null;
     }
   }, []);
+
+  // A return URL is not a receipt. Only report the status verified by the server.
+  const showBillingStatus = useCallback(async () => {
+    const status = await loadSettings();
+    if (status === "active" || status === "trialing") {
+      setLastUpgradedAt(Date.now());
+      setToast({
+        message: status === "active" ? "Your subscription is active." : "Your trial is active.",
+        tone: "success",
+      });
+    } else {
+      setToast({
+        message: "We couldn't confirm your subscription. Check Billing before trying again.",
+        tone: "error",
+      });
+    }
+    window.setTimeout(() => setToast(null), 8000);
+  }, [loadSettings]);
 
   useEffect(() => {
     void loadSettings();
@@ -90,7 +109,7 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!settings) return;
     if (internalAccess) { clearPendingPlan(); return; }
-    if (trialActivateAttempted.current) return;
+    if (trialActivateAttempted.current || pendingCheckoutSession()) return;
     if (!readPendingPlan()) return;
     if (billing.subscriptionStatus === "trialing" || billing.subscriptionStatus === "active") {
       clearPendingPlan();
@@ -100,29 +119,17 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
     void (async () => {
       const ok = await activatePendingTrialIfNeeded();
       if (ok) {
-        const s = await loadSettings();
-        setLastUpgradedAt(Date.now());
-        setToast({
-          message: `Your ${s.billing.planName} trial is active — no card required until the trial ends.`,
-          tone: "success",
-        });
-        window.setTimeout(() => setToast(null), 6000);
+        await showBillingStatus();
       } else {
         trialActivateAttempted.current = false;
       }
     })();
-  }, [billing.subscriptionStatus, loadSettings, settings, internalAccess]);
+  }, [billing.subscriptionStatus, showBillingStatus, settings, internalAccess]);
 
   // After pay-then-signup: attach Stripe session to this user once
   useEffect(() => {
     if (!settings || internalAccess || claimAttempted.current || typeof window === "undefined") return;
-    let sessionId: string | null;
-    try {
-      sessionId = window.sessionStorage.getItem("ari_checkout_session_id");
-    } catch {
-      // No stored checkout can be recovered when browser storage is denied.
-      return;
-    }
+    const sessionId = pendingCheckoutSession();
     if (!sessionId) return;
     claimAttempted.current = true;
 
@@ -148,19 +155,15 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
               trialing: true,
             });
           }
-          const s = await loadSettings();
-          setLastUpgradedAt(Date.now());
-          setToast({
-            message: `You're on ${s.billing.planName}.`,
-            tone: "success",
-          });
-          window.setTimeout(() => setToast(null), 5000);
+          await showBillingStatus();
+        } else {
+          throw new Error("Checkout claim unavailable");
         }
       } catch {
-        /* paywall still shows; user can pay again if needed */
+        setToast({ message: "We couldn't link your checkout. Check Billing before paying again.", tone: "error" });
       }
     })();
-  }, [loadSettings, settings, internalAccess]);
+  }, [showBillingStatus, settings, internalAccess]);
 
   const startCheckout = useCallback(async (planId: PlanId) => {
     setSaving(true);
@@ -212,14 +215,8 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
             trialing: true,
           });
         }
-        await loadSettings();
-        setLastUpgradedAt(Date.now());
         setOpen(false);
-        setToast({
-          message: `Your ${(data as { planName?: string }).planName ?? "plan"} trial is active.`,
-          tone: "success",
-        });
-        window.setTimeout(() => setToast(null), 6000);
+        await showBillingStatus();
       } catch (e) {
         const message = e instanceof Error ? e.message : "Trial start failed";
         setCheckoutError(message);
@@ -259,7 +256,7 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
     } finally {
       setSaving(false);
     }
-  }, [billing.planId, billing.subscriptionStatus, loadSettings]);
+  }, [billing.planId, billing.subscriptionStatus, showBillingStatus]);
 
   useEffect(() => {
     if (searchParams.get("upgrade") !== "1") return;
@@ -273,18 +270,10 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const checkout = searchParams.get("checkout");
     if (checkout === "success") {
-      clearPendingPlan();
-      void loadSettings().then((s) => {
-        setLastUpgradedAt(Date.now());
-        setToast({
-          message:
-            s.billing.subscriptionStatus === "active"
-              ? `Payment received - you're on ${s.billing.planName}.`
-              : "Payment received. Activating your plan…",
-          tone: "success",
-        });
-        window.setTimeout(() => setToast(null), 5000);
-      });
+      if (!pendingCheckoutSession()) {
+        clearPendingPlan();
+        void showBillingStatus();
+      }
       const next = new URLSearchParams(searchParams.toString());
       next.delete("checkout");
       next.delete("plan");
@@ -304,7 +293,7 @@ export function UpgradePlanProvider({ children }: { children: ReactNode }) {
       const qs = next.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     }
-  }, [searchParams, pathname, router, loadSettings]);
+  }, [searchParams, pathname, router, showBillingStatus]);
 
   // Open upgrade modal only when explicitly triggered (e.g. ?upgrade=1 or via Settings)
   // No forced lockouts so you can freely build, demo, and test accounts without Stripe payment

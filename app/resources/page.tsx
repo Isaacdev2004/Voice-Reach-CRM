@@ -1,3 +1,7 @@
+import { ResourceSearch } from "@/components/marketing/resource-search";
+import { FEATURE_PAGES } from "@/lib/seo/feature-pages";
+import { JsonLd } from "@/components/marketing/json-ld";
+import { organizationSchema } from "@/lib/seo/schema";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
@@ -10,9 +14,9 @@ import {
 import { pageMetadata } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Real Estate Lead Follow-Up Resources",
+  title: "Real Estate CRM Guides, Demos & Comparisons",
   description:
-    "Guides, scripts, and strategies for real estate lead follow-up, CRM selection, lead reactivation, and converting more opportunities into clients.",
+    "Search real estate CRM workflows, compare MyARI with Follow Up Boss and HighLevel, and practice buyer follow-up in English and Spanish.",
   path: "/resources",
 });
 
@@ -22,19 +26,40 @@ export default function ResourcesHubPage() {
     (slug) => RESOURCE_ARTICLES[slug],
   );
 
+  const entries = [...Object.values(RESOURCE_ARTICLES), ...Object.values(FEATURE_PAGES)].map(page => {
+    const content = [page.category, page.description, ...page.sections.flatMap(s => [s.h2, ...s.paragraphs ?? [], ...s.bullets ?? []]), ...("faq" in page ? page.faq ?? [] : []).flatMap(f=>[f.q,f.a])];
+    return { path: page.path, title: page.title, keywords: [...new Set(content.join(" ").toLowerCase().split(/[^\p{L}0-9]+/u))].join(" ") };
+  });
   return (
     <MarketingShell contentClassName="public-prose">
+      <JsonLd data={organizationSchema()} />
       <section className="hero-gradient py-8 md:py-10">
         <div className="landing-shell mx-auto max-w-[44rem] public-reading-column text-center">
           <p className="text-[12px] font-semibold uppercase tracking-[0.2em] text-rose-gold-deep">
             Resources
           </p>
           <h1 className="mt-3 font-serif text-[2.25rem] font-semibold text-ink md:text-[2.75rem]">
-            Real estate lead follow-up guides
+            Real estate CRM guides and demos
           </h1>
           <p className="mt-4 text-[16px] leading-relaxed text-slate-text md:text-[17px]">
-            Practical strategies for agents who want better follow-up, stronger pipelines, and more
-            closed deals - from the team behind MyARI CRM.
+            Practice a showing follow-up, compare CRM plans or build a campaign draft.
+          </p>
+          <ResourceSearch entries={entries} />
+          <nav aria-label="Free tools" className="mt-4 flex flex-wrap justify-center gap-3 text-sm font-medium underline">
+            <Link href="/resources/real-estate-closing-goals">Commission calculator</Link>
+            <Link href="/resources/real-estate-lead-conversion-calculator">Lead calculator</Link>
+            <Link href="/resources/open-house-follow-up">Open house checklist</Link>
+            <Link href="/resources/real-estate-campaign-calendar">Campaign calendar</Link>
+            <Link href="/resources/real-estate-crm-cost-calculator">CRM cost calculator</Link>
+          </nav>
+          <p className="mt-5 flex flex-wrap justify-center gap-4 text-sm font-semibold text-rose-gold-deep underline">
+            <Link href="/resources/real-estate-crm-demo">CRM demo</Link>
+            <Link href="/resources/myari-vs-follow-up-boss">Follow Up Boss comparison</Link>
+            <Link href="/resources/myari-vs-gohighlevel">HighLevel comparison</Link>
+            <Link href="/resources/seguimiento-inmobiliario-bilingue" lang="es">Guía en español</Link>
+          </p>
+          <p className="mt-5 text-sm text-slate-text">
+            MyARI was founded by <span id="founder">Kikzeny Cartagena</span>, a bilingual real estate agent in Central Florida.
           </p>
         </div>
       </section>
@@ -72,7 +97,7 @@ export default function ResourcesHubPage() {
           </div>
 
           <h2 className="mt-12 font-serif text-[24px] font-semibold text-ink md:text-[28px]">
-            More articles
+            Workflows, comparisons and articles
           </h2>
           <ul className="mt-6 divide-y divide-outline-variant/15 rounded-2xl border border-outline-variant/15 bg-ivory">
             {other.map((article) => (

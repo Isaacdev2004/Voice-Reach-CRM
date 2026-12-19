@@ -49,10 +49,15 @@ type Report = ReturnType<typeof growthReport> & {
   canEdit: boolean;
   aiAvailable: boolean;
 };
-function decimal(value: string, label: string) {
-  if (!/^\d+(\.\d{0,2})?$/.test(value.trim()))
+function decimal(value: string, label: string, format: "currency" | "percent" = "currency") {
+  const raw = value.trim();
+  const pattern = format === "percent"
+    ? /^\d+(?:\.\d{0,2})?\s*%?$/
+    : /^\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?$/;
+  if (!pattern.test(raw))
     throw Error(`Enter ${label} with at most two decimals.`);
-  const [a, b = ""] = value.trim().split(".");
+  const normalized = raw.replace(format === "percent" ? /\s*%$/ : /[$,]/g, "");
+  const [a, b = ""] = normalized.split(".");
   const n = Number(BigInt(a) * 100n + BigInt(b.padEnd(2, "0")));
   if (!Number.isSafeInteger(n)) throw Error(`${label} is too large.`);
   return n;
@@ -356,7 +361,7 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
             onClick={() => E("new")}
             className="growth-record-primary min-h-11 rounded-full bg-rose-gold-deep px-4 text-sm font-semibold text-white disabled:opacity-50"
           >
-            <PipelineGlyph name="add" />Record transaction
+            <PipelineGlyph name="add" />Quick entry
           </button>
           <button
             disabled={!data || exporting}
@@ -555,14 +560,15 @@ function OwnedWorkspace({ owner }: { owner: string | undefined }) {
               Explore another planning scenario
             </summary>
             <div className="mt-4">
-              <PlanningCalculator
+              {financialHidden ? <p>Show financial figures to use the planning calculator.</p> : <PlanningCalculator
+                key={JSON.stringify([owner, year, data.goal?.payload.incomeTargetCents, data.goal?.payload.incomeBasis, data.annual.netCents])}
                 goal={
                   data.goal?.payload.incomeBasis === "net"
                     ? data.goal.payload.incomeTargetCents
                     : 0
                 }
                 earned={data.annual.netCents}
-              />
+              />}
             </div>
           </details>
           <section className="rounded-2xl bg-ivory p-6">
@@ -851,8 +857,8 @@ function GoalEditor({
     averageValueCents: averageValue
       ? decimal(averageValue, "average transaction value")
       : null,
-    rateBps: rate ? decimal(rate, "negotiated commission rate") : null,
-    brokerageShareBps: brokerage ? decimal(brokerage, "brokerage share") : null,
+    rateBps: rate ? decimal(rate, "negotiated commission rate", "percent") : null,
+    brokerageShareBps: brokerage ? decimal(brokerage, "brokerage share", "percent") : null,
     expensesCents: expenses ? decimal(expenses, "average expenses") : null,
     preferredPeriod: preferred,
   });
@@ -1123,9 +1129,11 @@ function financialPayload(f: Record<string, string>) {
       ? decimal(f.salePrice, "transaction value")
       : null,
     commissionMethod: f.commissionMethod as "percent" | "flat",
-    commissionRateBps: f.rate ? decimal(f.rate, "commission rate") : null,
-    flatCommissionCents: f.flat ? decimal(f.flat, "flat commission") : null,
-    brokerageShareBps: decimal(f.brokerage, "brokerage share"),
+    commissionRateBps: f.commissionMethod === "percent" && f.rate
+      ? decimal(f.rate, "commission rate", "percent") : null,
+    flatCommissionCents: f.commissionMethod === "flat" && f.flat
+      ? decimal(f.flat, "flat commission") : null,
+    brokerageShareBps: decimal(f.brokerage, "brokerage share", "percent"),
     referralFeeCents: decimal(f.referral, "referral fee"),
     transactionFeeCents: decimal(f.transactionFee, "transaction fee"),
     additionalDeductionsCents: decimal(f.deductions, "additional deductions"),
@@ -1153,6 +1161,7 @@ function RevenueEditor({
   onSaved: () => void;
 }) {
   const money = useFinancialMoney();
+  const formId = useId();
   const [id] = useState(() => row?.id ?? crypto.randomUUID()),
     [f, F] = useState(() => draftFrom(row?.payload ?? null, initialContactId)),
     [dirty, D] = useState(false),
@@ -1264,7 +1273,7 @@ function RevenueEditor({
         receivedCents: decimal(f.received, "received amount"),
         receivedDate: f.receivedDate || null,
         probabilityBps: f.probability
-          ? decimal(f.probability, "projection probability")
+          ? decimal(f.probability, "projection probability", "percent")
           : null,
       });
       if (
@@ -1295,15 +1304,36 @@ function RevenueEditor({
     <Modal
       open
       onClose={close}
-      title={row ? "Review transaction & commission" : "Record a transaction"}
+      title={row ? "Review transaction & commission" : "Quick entry"}
       className="growth-transaction-drawer"
       description="Only an explicitly confirmed closing counts as earned. No campaigns or messages are started."
       size="xl"
+      footer={
+        <>
+          {error && <p role="alert" className="mb-2 text-sm text-ink">{error}</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              form={formId}
+              disabled={busy}
+              className="min-h-11 rounded-full bg-rose-gold-deep px-5 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {busy ? "Saving…" : "Save transaction"}
+            </button>
+            <button type="button" onClick={close} disabled={busy} className="px-3 py-2 text-sm underline">
+              Cancel
+            </button>
+            <span className="text-xs text-taupe">
+              {dirty ? "Unsaved changes" : row ? `Saved version ${row.version}` : "New record"}
+            </span>
+          </div>
+        </>
+      }
     >
-      <form onSubmit={submit}>
+      <form id={formId} onSubmit={submit}>
         <fieldset disabled={busy} className="space-y-6">
           <section>
-            <h3 className="font-serif text-xl">The relationship & property</h3>
+            <h3 className="font-serif text-xl">Transaction details</h3>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {field("Property / transaction address", "propertyAddress")}
               <label className="block text-sm">
@@ -1344,7 +1374,8 @@ function RevenueEditor({
                   <option value="canceled">Canceled / void</option>
                 </select>
               </label>
-              <div className="min-w-0">
+              <details open={Boolean(row || initialContactId)} className="min-w-0 sm:col-span-2">
+                <summary className="mb-2 cursor-pointer text-sm font-medium">Associate a contact</summary>
                 <Field
                   label="Search contacts"
                   value={contactSearch}
@@ -1386,13 +1417,12 @@ function RevenueEditor({
                     Searching your workspace contacts…
                   </p>
                 )}
-              </div>
+              </details>
             </div>
           </section>
           <section className="border-t border-outline-variant/20 pt-5">
             <h3 className="font-serif text-xl">Your agreed commission</h3>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {field("Sale / transaction value (USD)", "salePrice")}
               <label className="text-sm">
                 Commission method
                 <select
@@ -1405,6 +1435,7 @@ function RevenueEditor({
                   <option value="flat">Agreed flat commission</option>
                 </select>
               </label>
+              {f.commissionMethod === "percent" && field("Sale / transaction value (USD)", "salePrice")}
               {f.commissionMethod === "percent"
                 ? field(
                     "Commission rate (%)",
@@ -1413,6 +1444,12 @@ function RevenueEditor({
                     "Enter your actual negotiated rate. There is no assumed standard rate.",
                   )
                 : field("Flat commission (USD)", "flat")}
+              {f.commissionMethod === "flat" && (
+                <details className="sm:col-span-2">
+                  <summary className="cursor-pointer text-sm font-medium">Optional sale value</summary>
+                  {field("Sale / transaction value (USD)", "salePrice")}
+                </details>
+              )}
               {field(
                 "Brokerage share (%)",
                 "brokerage",
@@ -1605,36 +1642,6 @@ function RevenueEditor({
               </label>
             )}
           </section>
-          {error && (
-            <p
-              role="alert"
-              className="rounded-xl bg-champagne p-4 text-sm text-ink"
-            >
-              {error}
-            </p>
-          )}
-          <footer className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-outline-variant/20 bg-ivory py-4">
-            <button
-              type="submit"
-              className="min-h-11 rounded-full bg-rose-gold-deep px-5 text-sm font-semibold text-white"
-            >
-              {busy ? "Saving…" : "Save transaction"}
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              className="px-3 py-2 text-sm underline"
-            >
-              Cancel
-            </button>
-            <span className="text-xs text-taupe">
-              {dirty
-                ? "Unsaved changes"
-                : row
-                  ? `Saved version ${row.version}`
-                  : "New record — not saved"}
-            </span>
-          </footer>
         </fieldset>
       </form>
     </Modal>
@@ -1656,7 +1663,10 @@ function PlanningCalculator({
       fees: "0.00",
     }),
     [result, R] = useState<ReturnType<typeof closingsRequired> | null>(null),
+    [baseline, setBaseline] = useState<ReturnType<typeof closingsRequired> | null>(null),
     [error, E] = useState("");
+  const difference = result?.closings != null && baseline?.closings != null
+    ? result.closings - baseline.closings : null;
   return (
     <section className="rounded-2xl bg-white p-6 shadow-sm">
       <h2 className="font-serif text-2xl">Make the next milestone practical</h2>
@@ -1674,8 +1684,8 @@ function PlanningCalculator({
             R(
               closingsRequired(decimal(f.target, "net income target"), earned, {
                 salePriceCents: decimal(f.price, "average sale price"),
-                rateBps: decimal(f.rate, "commission rate"),
-                brokerageShareBps: decimal(f.brokerage, "brokerage share"),
+                rateBps: decimal(f.rate, "commission rate", "percent"),
+                brokerageShareBps: decimal(f.brokerage, "brokerage share", "percent"),
                 feesCents: decimal(f.fees, "fees"),
               }),
             );
@@ -1699,6 +1709,8 @@ function PlanningCalculator({
               onChange={(v) => {
                 F((old) => ({ ...old, [key]: v }));
                 R(null);
+                E("");
+                if (key === "target") setBaseline(null);
               }}
             />
           ))}
@@ -1709,6 +1721,17 @@ function PlanningCalculator({
         >
           Calculate closings required
         </button>
+        {result?.closings != null && !baseline && (
+          <button type="button" className="ml-2 mt-4 rounded-full border px-4 py-2 text-sm"
+            onClick={() => setBaseline(result)}>Compare this scenario</button>
+        )}
+        {baseline && (
+          <div className="mt-4 rounded-xl border p-4 text-sm">
+            <strong>First scenario</strong> · {baseline.closings} closings at {money(baseline.netPerClosingCents)} net each.
+            <p>Change a cost, rate or sale price and calculate again to compare the same target.</p>
+            <button type="button" className="mt-2 underline" onClick={() => setBaseline(null)}>Clear comparison</button>
+          </div>
+        )}
         {error && (
           <p role="alert" className="mt-3 text-sm">
             {error}
@@ -1719,6 +1742,12 @@ function PlanningCalculator({
             {result.closings === null
               ? "The entered assumptions do not produce a positive net commission. Review your values."
               : `${result.closings} additional closings at an estimated ${money(result.netPerClosingCents)} net each to meet this net-income target after ${money(earned)} already earned this year.`}
+            {difference !== null && (
+              <strong className="mt-2 block">
+                {difference === 0 ? "Same number of closings" :
+                  `${Math.abs(difference)} ${difference < 0 ? "fewer" : "more"} ${Math.abs(difference) === 1 ? "closing" : "closings"}`} compared with the first scenario.
+              </strong>
+            )}
           </p>
         )}
       </form>
